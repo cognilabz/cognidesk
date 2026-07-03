@@ -90,7 +90,6 @@ describe("provider SDK runtime dependencies", () => {
       "@amazon-sp-api-release/amazon-sp-api-sdk-js",
       "@deepgram/sdk",
       "@elevenlabs/elevenlabs-js",
-      "@freshworks/freshdesk",
       "@sap-cloud-sdk/http-client",
       "appstore-connect-sdk",
       "baileys",
@@ -334,18 +333,18 @@ describe("providerCoverageArtifactReferenceFailuresForSource", () => {
   it("requires coverage artifact references to resolve under docs/provider-coverage", () => {
     const source = [
       "export const metadata = {",
-      "  coverageArtifact: \"docs/provider-coverage/zoom-meetings-api-2026-06-18.operations.json\",",
-      "  \"operationCatalogArtifact\": \"docs/provider-coverage/zoom-meetings-api-2026-06-18.functions.json\",",
+      "  coverageArtifact: \"docs/provider-coverage/whereby-full-api-2026-06-18.operations.json\",",
+      "  \"operationCatalogArtifact\": \"docs/provider-coverage/whereby-full-api-2026-06-18.missing-functions.json\",",
       "  'functionCatalogArtifact': \"tmp/functions.json\",",
       "};",
     ].join("\n");
 
     assert.deepEqual(
-      providerCoverageArtifactReferenceFailuresForSource(source, "/repo/integrations/video/zoom/src/manifest.ts", {
-        artifactExists: (artifactPath) => artifactPath === "docs/provider-coverage/zoom-meetings-api-2026-06-18.operations.json",
+      providerCoverageArtifactReferenceFailuresForSource(source, "/repo/integrations/video/whereby/src/manifest.ts", {
+        artifactExists: (artifactPath) => artifactPath === "docs/provider-coverage/whereby-full-api-2026-06-18.operations.json",
       }).map((failure) => failure.replace(/^.*manifest.ts: /, "")),
       [
-        "operationCatalogArtifact references missing provider coverage artifact docs/provider-coverage/zoom-meetings-api-2026-06-18.functions.json",
+        "operationCatalogArtifact references missing provider coverage artifact docs/provider-coverage/whereby-full-api-2026-06-18.missing-functions.json",
         "functionCatalogArtifact must reference a repo-relative docs/provider-coverage artifact (tmp/functions.json)",
       ],
     );

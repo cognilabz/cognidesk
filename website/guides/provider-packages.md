@@ -71,13 +71,13 @@ Cognidesk groups Provider Integrations by business category rather than a flat i
 | Messaging | `@cognidesk/integration-messaging-whatsapp`, `@cognidesk/integration-messaging-rcs` | Mobile messaging channels with provider-specific consent and webhook setup |
 | SMS | `@cognidesk/integration-sms-twilio` | SMS support workflows |
 | Workplace | `@cognidesk/integration-workplace-slack`, `@cognidesk/integration-workplace-teams` | Internal support workspaces and operator collaboration |
-| Social | `@cognidesk/integration-social-messenger`, `@cognidesk/integration-social-instagram`, `@cognidesk/integration-social-tiktok` | Social inbox, comment, and webhook workflows |
+| Social | `@cognidesk/integration-social-tiktok` | Social inbox, comment, and webhook workflows |
 | Ticketing | `@cognidesk/integration-ticketing-zendesk`, `@cognidesk/integration-ticketing-servicenow`, `@cognidesk/integration-ticketing-salesforce` | Case, ticket, note, attachment, queue, and handoff workflows |
 | Contact center | `@cognidesk/integration-contact-center-genesys-cloud`, `@cognidesk/integration-contact-center-genesys-engage`, `@cognidesk/integration-contact-center-amazon-connect`, `@cognidesk/integration-contact-center-nice-cxone` | Human handoff, callbacks, contact-center tasks, and selected digital routing surfaces |
 | Reviews | `@cognidesk/integration-review-appstore`, `@cognidesk/integration-review-googleplay` | App review ingestion, response, and readiness workflows |
 | Marketplace | `@cognidesk/integration-marketplace-amazon`, `@cognidesk/integration-marketplace-ebay` | Order, buyer-message, fulfillment, review, and notification workflows |
 | Ecommerce | `@cognidesk/integration-ecommerce-shopify`, `@cognidesk/integration-ecommerce-stripe` | Commerce, payment, customer, and order support workflows |
-| Video | `@cognidesk/integration-video-whereby`, `@cognidesk/integration-video-zoom` | Meeting, recording, and video support workflows |
+| Video | `@cognidesk/integration-video-whereby` | Meeting, recording, and video support workflows |
 | Voice provider APIs | `@cognidesk/integration-voice-openai`, `@cognidesk/integration-voice-elevenlabs`, `@cognidesk/integration-voice-azure-speech`, `@cognidesk/integration-voice-aws-speech`, `@cognidesk/integration-voice-google-speech`, `@cognidesk/integration-voice-deepgram`, `@cognidesk/integration-voice-twilio`, `@cognidesk/integration-voice-vonage` | Realtime voice entry channels, Speech Provider STT/TTS, provider voice APIs, telephony objects, and outbound-capable provider surfaces |
 | Local support surfaces | `@cognidesk/integration-cobrowsing-cognidesk`, `@cognidesk/integration-form-cognidesk`, `@cognidesk/integration-help-center-cognidesk` | Cognidesk-owned local protocol and support-workflow surfaces |
 
@@ -117,7 +117,7 @@ Provider Integrations declare generic channel capabilities such as:
 - `transfer`
 - provider-object operations such as `create-provider-object`, `read-provider-object`, and `search-provider-object`
 
-A capability must name the provider objects it touches. A module that exposes `send` must say what it sends, such as a WhatsApp message, Messenger message, Gmail message, callback, task contact, or Slack message. This keeps broad words like "handoff" and "transfer" from hiding provider-specific behavior.
+A capability must name the provider objects it touches. A module that exposes `send` must say what it sends, such as a WhatsApp message, Discord message, Gmail message, callback, task contact, or Slack message. This keeps broad words like "handoff" and "transfer" from hiding provider-specific behavior.
 
 Provider-specific capabilities are marked as extensions. Examples:
 
@@ -142,8 +142,6 @@ Common readiness examples:
 | Outlook and Teams | Microsoft Graph subscription renewal, delete, reauthorization, and expiration monitoring |
 | Slack | HTTP Events API or Interactivity endpoint setup; Socket Mode requires separate app-level WebSocket handling |
 | WhatsApp | WABA messages webhook subscription, Cloud API access, templates, and messaging-window policy |
-| Messenger | Page subscribed-apps setup, `pages_manage_metadata`, webhook fields, and message-window/tag policy |
-| Instagram | Instagram messaging webhook fields, app review, Page access, and Instagram-specific HUMAN_AGENT policy |
 | TikTok | Webhook callback URL registration, signature secret, product approvals, and Business comment access |
 | RCS | Agent approval, launch status, recipient reachability, uploaded file constraints, and provider approval |
 | Genesys Cloud | Region, OAuth scopes, queue/callback routing, Open Messaging integration details, and webhook secret |
@@ -179,8 +177,6 @@ Social and messaging providers have strict policy and subscription requirements.
 | Provider Integration import | Important boundary |
 |-----------------------------|--------------------|
 | `@cognidesk/integration-messaging-whatsapp` | Free-form service messages are only safe inside the customer-service window. Template messages require SDK-user-selected, approved templates. |
-| `@cognidesk/integration-social-messenger` | Send behavior depends on Meta's 24-hour standard messaging window or SDK-user-approved `MESSAGE_TAG` policy. Page webhook subscription is separate from webhook parsing. |
-| `@cognidesk/integration-social-instagram` | Instagram messaging uses Instagram-specific response and HUMAN_AGENT policy. Do not assume general Messenger tags are safe defaults. |
 | `@cognidesk/integration-social-tiktok` | The module supports selected Display API, Research API, Business comment, posting-status, and webhook surfaces. TikTok public APIs used here do not expose a generic customer-service DM inbox. |
 | `@cognidesk/integration-messaging-discord` | HTTP interactions and REST helpers are separate from Gateway ingestion and Discord Webhook Events subscriptions. |
 | `@cognidesk/integration-community-forum` | The module is Discourse-compatible and does not imply arbitrary forum-platform coverage. |

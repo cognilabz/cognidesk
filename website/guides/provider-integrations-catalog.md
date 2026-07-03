@@ -19,9 +19,9 @@ This catalog is generated from serialized metadata in `@cognidesk/integration-ca
 | Messaging | 3 | `@cognidesk/integration-messaging-discord`<br>`@cognidesk/integration-messaging-rcs`<br>`@cognidesk/integration-messaging-whatsapp` |
 | Reviews | 2 | `@cognidesk/integration-review-appstore`<br>`@cognidesk/integration-review-googleplay` |
 | SMS | 1 | `@cognidesk/integration-sms-twilio` |
-| Social | 3 | `@cognidesk/integration-social-messenger`<br>`@cognidesk/integration-social-instagram`<br>`@cognidesk/integration-social-tiktok` |
-| Ticketing | 15 | `@cognidesk/integration-ticketing-freshdesk`<br>`@cognidesk/integration-ticketing-front`<br>`@cognidesk/integration-ticketing-gorgias`<br>`@cognidesk/integration-ticketing-help-scout`<br>`@cognidesk/integration-ticketing-hubspot`<br>`@cognidesk/integration-ticketing-intercom`<br>`@cognidesk/integration-ticketing-kustomer`<br>`@cognidesk/integration-ticketing-dynamics365`<br>`@cognidesk/integration-ticketing-oracle-service`<br>`@cognidesk/integration-ticketing-pega-customer-service`<br>`@cognidesk/integration-ticketing-salesforce`<br>`@cognidesk/integration-ticketing-sap-service-cloud`<br>`@cognidesk/integration-ticketing-servicenow`<br>`@cognidesk/integration-ticketing-zendesk`<br>`@cognidesk/integration-ticketing-zoho-desk` |
-| Video | 2 | `@cognidesk/integration-video-whereby`<br>`@cognidesk/integration-video-zoom` |
+| Social | 1 | `@cognidesk/integration-social-tiktok` |
+| Ticketing | 14 | `@cognidesk/integration-ticketing-front`<br>`@cognidesk/integration-ticketing-gorgias`<br>`@cognidesk/integration-ticketing-help-scout`<br>`@cognidesk/integration-ticketing-hubspot`<br>`@cognidesk/integration-ticketing-intercom`<br>`@cognidesk/integration-ticketing-kustomer`<br>`@cognidesk/integration-ticketing-dynamics365`<br>`@cognidesk/integration-ticketing-oracle-service`<br>`@cognidesk/integration-ticketing-pega-customer-service`<br>`@cognidesk/integration-ticketing-salesforce`<br>`@cognidesk/integration-ticketing-sap-service-cloud`<br>`@cognidesk/integration-ticketing-servicenow`<br>`@cognidesk/integration-ticketing-zendesk`<br>`@cognidesk/integration-ticketing-zoho-desk` |
+| Video | 1 | `@cognidesk/integration-video-whereby` |
 | Voice Provider APIs | 9 | `@cognidesk/integration-voice-aws-speech`<br>`@cognidesk/integration-voice-azure-speech`<br>`@cognidesk/integration-voice-deepgram`<br>`@cognidesk/integration-voice-elevenlabs`<br>`@cognidesk/integration-voice-sip`<br>`@cognidesk/integration-voice-google-speech`<br>`@cognidesk/integration-voice-openai`<br>`@cognidesk/integration-voice-twilio`<br>`@cognidesk/integration-voice-vonage` |
 | Workplace | 2 | `@cognidesk/integration-workplace-teams`<br>`@cognidesk/integration-workplace-slack` |
 
@@ -811,52 +811,6 @@ Evidence: [Twilio Node helper library](https://www.npmjs.com/package/twilio); [T
 
 ### Social
 
-#### Facebook Messenger
-
-| Field | Value |
-|-------|-------|
-| Package | `@cognidesk/integration-social-messenger` |
-| Manifest import | `@cognidesk/integration-social-messenger/manifest` |
-| Runtime import | `@cognidesk/integration-social-messenger/runtime` |
-| Workspace | `integrations/social/messenger` |
-| Manifest ID | `social.messenger` |
-| Scope | `support-workflow-subset` |
-| Adapter coverage | `partial` |
-| Implementation | `support-workflow-adapter` |
-| Documentation | [https://developers.facebook.com/docs/messenger-platform](https://developers.facebook.com/docs/messenger-platform) |
-| Directions | `receive-only`, `send-only`, `bidirectional` |
-| Capabilities | `receive`, `send`, `draft`, `thread`, `read-provider-object`, `search-provider-object`, `media`, `social.webhook-signature` |
-| Provider setup | required `messenger-page-access-token`, `messenger-page-id`, `messenger-app-secret`; optional `messenger-provider-client`, `messenger-webhook-verify-token`, `messenger-page-webhook-subscription` |
-
-Coverage: Coverage is typed for selected Messenger Platform support workflows: Page messages send, text payloads, sender actions, attachment payload/upload helpers, conversation/message reads, Page readiness, webhook challenge handling, and X-Hub-Signature-256 validation.
-
-Boundary: Available operations depend on the SDK user's Meta app mode, Page connection, permissions, Page access token, webhook subscriptions, and messaging window rules.
-
-Evidence: [Messenger webhooks](https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks); [Page subscribed apps](https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/); [Messenger Send API](https://developers.facebook.com/docs/messenger-platform/send-messages/message-tags); [Messenger sender actions](https://developers.facebook.com/docs/messenger-platform/send-messages/sender-actions); plus 3 more.
-
-#### Instagram Direct Messages
-
-| Field | Value |
-|-------|-------|
-| Package | `@cognidesk/integration-social-instagram` |
-| Manifest import | `@cognidesk/integration-social-instagram/manifest` |
-| Runtime import | `@cognidesk/integration-social-instagram/runtime` |
-| Workspace | `integrations/social/instagram` |
-| Manifest ID | `social.instagram` |
-| Scope | `support-workflow-subset` |
-| Adapter coverage | `partial` |
-| Implementation | `support-workflow-adapter` |
-| Documentation | [https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/send-message](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/send-message) |
-| Directions | `receive-only`, `send-only`, `bidirectional` |
-| Capabilities | `receive`, `send`, `draft`, `thread`, `read-provider-object`, `search-provider-object`, `social.webhook-signature` |
-| Provider setup | required `instagram-page-access-token`, `instagram-page-id`, `instagram-business-account-id`, `instagram-app-secret`, `instagram-permissions`; optional `instagram-webhook-verify-token`, `instagram-page-webhook-subscription` |
-
-Coverage: Coverage is limited to Instagram Messaging send payloads, conversations/messages reads, account/page reads, webhook challenge handling, and X-Hub-Signature-256 validation for SDK-user-owned support messaging.
-
-Boundary: Available operations depend on the SDK user's Meta app review, Page ownership, Instagram professional account link, granted permissions, webhook field subscriptions, messaging windows, HUMAN_AGENT review, rate limits, and regional policy.
-
-Evidence: [Instagram Messaging overview](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/overview); [Instagram Messaging send message](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/send-message); [Instagram Messaging webhooks](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/webhooks); [Instagram Messaging app review](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/app-review); plus 1 more.
-
 #### TikTok Social
 
 | Field | Value |
@@ -882,29 +836,6 @@ Evidence: [TikTok Display API get started](https://developers.tiktok.com/doc/dis
 
 ### Ticketing
 
-#### Freshdesk Ticketing
-
-| Field | Value |
-|-------|-------|
-| Package | `@cognidesk/integration-ticketing-freshdesk` |
-| Manifest import | `@cognidesk/integration-ticketing-freshdesk/manifest` |
-| Runtime import | `@cognidesk/integration-ticketing-freshdesk/runtime` |
-| Workspace | `integrations/ticketing/freshdesk` |
-| Manifest ID | `ticketing.freshdesk` |
-| Scope | `provider-api-subset` |
-| Adapter coverage | `partial` |
-| Implementation | `provider-api-subset` |
-| Documentation | [https://developers.freshdesk.com/api/](https://developers.freshdesk.com/api/) |
-| Directions | `receive-only`, `send-only`, `bidirectional` |
-| Capabilities | `receive`, `create-provider-object`, `read-provider-object`, `update-provider-object`, `search-provider-object`, `handoff` |
-| Provider setup | required `freshdesk-domain`, `freshdesk-api-key`; optional `freshdesk-webhook-secret` |
-
-Coverage: Implementation uses the official @freshworks/freshdesk JavaScript SDK by default when domain and apiKey are configured.
-
-Boundary: Ticket forms, required fields, statuses, products, groups, SLAs, automations, and agent permissions are SDK-user configuration.
-
-Evidence: [Freshdesk API v2 reference](https://developers.freshdesk.com/api/); [Freshworks Freshdesk SDK](https://www.npmjs.com/package/@freshworks/freshdesk); [Freshworks API SDK](https://www.npmjs.com/package/@freshworks/api-sdk); [Freshworks API SDK repository](https://github.com/freshworks/freshworks-api-sdk); plus 1 more.
-
 #### Front
 
 | Field | Value |
@@ -920,7 +851,7 @@ Evidence: [Freshdesk API v2 reference](https://developers.freshdesk.com/api/); [
 | Documentation | [https://dev.frontapp.com/docs/core-api-overview](https://dev.frontapp.com/docs/core-api-overview) |
 | Directions | `bidirectional` |
 | Capabilities | `create-provider-object`, `read-provider-object`, `update-provider-object`, `search-provider-object`, `handoff` |
-| Provider setup | required `front-api-access`; optional `front-base-url` |
+| Provider setup | optional `front-base-url`, `front-api-access` |
 
 Coverage: Runtime calls use the built-in Front REST adapter by default because no viable maintained backend Core/Channel API JavaScript client was verified.
 
@@ -943,7 +874,7 @@ Evidence: [Front Core API overview](https://dev.frontapp.com/docs/core-api-overv
 | Documentation | [https://developers.gorgias.com/](https://developers.gorgias.com/) |
 | Directions | `bidirectional` |
 | Capabilities | `create-provider-object`, `read-provider-object`, `update-provider-object`, `search-provider-object`, `handoff` |
-| Provider setup | required `gorgias-base-url`, `gorgias-api-access` |
+| Provider setup | required `gorgias-base-url`, `gorgias-api-access`; optional `gorgias-api-username` |
 
 Coverage: Runtime coverage is provided through the built-in Gorgias REST adapter when baseUrl and accessToken/apiKey are configured.
 
@@ -1039,7 +970,7 @@ Evidence: [Intercom Node client](https://github.com/intercom/intercom-node); [In
 
 Coverage: Kustomer's developer surface separates REST APIs for backend systems from Apps Platform and Chat SDK packages.
 
-Boundary: SDK user configuration owns auth, tenancy, pagination, retries, rate limits, and provider response normalization policy.
+Boundary: REST-adapter or host-client configuration owns auth, tenancy, pagination, retries, rate limits, and provider response normalization policy.
 
 Evidence: [Kustomer developer portal](https://developer.kustomer.com/); [Kustomer REST APIs portal](https://developer.kustomer.com/kustomer-api-docs/reference); [@kustomer/apps-server npm package](https://www.npmjs.com/package/@kustomer/apps-server); [@kustomer/apps-server-sdk npm package](https://www.npmjs.com/package/@kustomer/apps-server-sdk); plus 3 more.
 
@@ -1220,7 +1151,7 @@ Evidence: [node-zendesk package](https://www.npmjs.com/package/node-zendesk); [Z
 | Documentation | [https://desk.zoho.com/DeskAPIDocument](https://desk.zoho.com/DeskAPIDocument) |
 | Directions | `bidirectional` |
 | Capabilities | `create-provider-object`, `read-provider-object`, `update-provider-object`, `search-provider-object`, `handoff` |
-| Provider setup | required `zoho-desk-org`, `zoho-desk-api-access` |
+| Provider setup | optional `zoho-desk-org`, `zoho-desk-api-access` |
 
 Coverage: Coverage is typed for Zoho Desk REST-backed ticket create, read, patch, ticket listing/search query passthrough, ticket comments, ticket threads, send-reply, organization readiness, and credential status used by Cognidesk support workflows.
 
@@ -1252,29 +1183,6 @@ Coverage: Coverage includes generated per-operation types/functions for every op
 Boundary: Whereby meetings are transient rooms controlled by the SDK user's Embedded account, API key, plan, dashboard configuration, and current Whereby feature availability.
 
 Evidence: [Whereby REST OpenAPI spec](https://raw.githubusercontent.com/whereby/docs/main/.gitbook/assets/_api-reference-docs-openapi.json); [Whereby REST meetings API](https://docs.whereby.com/reference/whereby-rest-api-reference/meetings); [Whereby REST recordings API](https://docs.whereby.com/reference/whereby-rest-api-reference/recordings); [Whereby REST transcriptions API](https://docs.whereby.com/reference/whereby-rest-api-reference/transcriptions); plus 2 more.
-
-#### Zoom Meetings
-
-| Field | Value |
-|-------|-------|
-| Package | `@cognidesk/integration-video-zoom` |
-| Manifest import | `@cognidesk/integration-video-zoom/manifest` |
-| Runtime import | `@cognidesk/integration-video-zoom/runtime` |
-| Workspace | `integrations/video/zoom` |
-| Manifest ID | `video.zoom` |
-| Scope | `provider-api-subset` |
-| Adapter coverage | `standard` |
-| Implementation | `provider-api-subset` |
-| Documentation | [https://developers.zoom.us/docs/rivet/javascript/](https://developers.zoom.us/docs/rivet/javascript/) |
-| Directions | `inbound-only`, `outbound-only`, `bidirectional` |
-| Capabilities | `schedule`, `create-provider-object`, `read-provider-object`, `delete-provider-object`, `update-provider-object`, `receive`, `zoom.request-signature` |
-| Provider setup | required `zoom-oauth-access-token`; optional `zoom-video-provider-client`, `zoom-webhook-secret-token` |
-
-Coverage: Coverage includes generated per-operation functions for every operation in Zoom's official Meetings API Hub OpenAPI spec. Runtime uses Zoom's official @zoom/rivet Meetings SDK for mapped SDK operations when accessToken/getAccessToken/account OAuth credentials are provided.
-
-Boundary: Runtime provider API calls use Zoom's official @zoom/rivet SDK when OAuth credentials are supplied, except for documented REST exceptions or explicit low-level REST transport options.
-
-Evidence: [Zoom Rivet for JavaScript](https://developers.zoom.us/docs/rivet/javascript/); [Zoom Rivet JavaScript repository](https://github.com/zoom/rivet-javascript); [Zoom Meetings API Hub OpenAPI](https://developers.zoom.us/api-hub/meetings/methods/endpoints.json); [Zoom Meetings API reference](https://developers.zoom.us/docs/api/meetings/); plus 2 more.
 
 ### Voice Provider APIs
 
