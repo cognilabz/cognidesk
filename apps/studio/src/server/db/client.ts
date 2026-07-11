@@ -216,7 +216,7 @@ async function initialize() {
       id TEXT PRIMARY KEY,
       kind TEXT NOT NULL CHECK (kind IN ('artifact.put', 'artifact.delete')),
       payload_json TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'dead_letter')),
       attempts INTEGER NOT NULL DEFAULT 0,
       last_error TEXT,
       created_at INTEGER NOT NULL,
@@ -233,6 +233,30 @@ async function initialize() {
   await ensureColumn("user", "banned", "INTEGER NOT NULL DEFAULT 0");
   await ensureColumn("user", "ban_reason", "TEXT");
   await ensureColumn("user", "ban_expires", "INTEGER");
+  await ensureOutboxDeadLetterStatus();
+}
+
+async function ensureOutboxDeadLetterStatus() {
+  const result = await libsql.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'studio_outbox'");
+  const createSql = String(result.rows[0]?.sql ?? "");
+  if (createSql.includes("dead_letter")) return;
+  await libsql.executeMultiple(`
+    DROP INDEX IF EXISTS studio_outbox_pending_idx;
+    ALTER TABLE studio_outbox RENAME TO studio_outbox_legacy;
+    CREATE TABLE studio_outbox (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('artifact.put', 'artifact.delete')),
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'dead_letter')),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    INSERT INTO studio_outbox SELECT * FROM studio_outbox_legacy;
+    DROP TABLE studio_outbox_legacy;
+    CREATE INDEX studio_outbox_pending_idx ON studio_outbox(status, created_at);
+  `);
 }
 
 async function ensureColumn(table: "user", column: string, definition: string) {

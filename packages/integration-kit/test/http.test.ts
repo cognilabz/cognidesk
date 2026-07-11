@@ -4,6 +4,7 @@ import {
   providerJsonRequest,
   providerRequestUrl,
 } from "../src/http.js";
+import { integrationErrorToJSON } from "../src/errors.js";
 
 describe("providerJsonRequest", () => {
   it("builds encoded provider request URLs", () => {
@@ -45,11 +46,17 @@ describe("providerJsonRequest", () => {
 
     expect(error).toBeInstanceOf(ProviderHttpError);
     expect(error).toMatchObject({
+      name: "ProviderHttpError",
       code: "provider-rate-limited",
       status: 429,
       statusCode: 429,
       retryable: true,
       details: { requestId: "req_123" },
+    });
+    expect(integrationErrorToJSON(error as ProviderHttpError)).toMatchObject({
+      name: "ProviderHttpError",
+      code: "provider-rate-limited",
+      statusCode: 429,
     });
   });
 

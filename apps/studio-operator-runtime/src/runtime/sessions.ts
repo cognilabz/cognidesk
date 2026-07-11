@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { WebSocket } from "ws";
+import { WebSocket } from "ws";
 import {
   StudioOperatorClientEventSchema,
   type StudioOperatorClientEvent,
   type StudioOperatorReasoningEffort,
 } from "@cognidesk/studio-contracts";
 import { CodexAppServerClient } from "../codex-client.js";
+import type { CodexServerRequest } from "../codex-client.js";
 import { buildBaseInstructions, modelForCodex, prepareSandbox } from "./sandbox.js";
 import { send } from "./transport.js";
 import type { OperatorSession, StudioClaims } from "./types.js";
@@ -15,13 +16,14 @@ export const codex = new CodexAppServerClient();
 export const sessions = new Map<string, OperatorSession>();
 export const threadToSession = new Map<string, string>();
 const pendingApprovals = new Map<string, { requestId: number | string; method: string; sessionId: string }>();
+const studioRequestTimeoutMs = 15_000;
 
-codex.onServerRequest((request) => {
+export function handleCodexApprovalRequest(request: CodexServerRequest) {
   if (!request.method.includes("requestApproval") && request.method !== "applyPatchApproval" && request.method !== "execCommandApproval") return;
   const threadId = typeof request.params.threadId === "string" ? request.params.threadId : null;
   const sessionId = threadId ? threadToSession.get(threadId) : undefined;
   const session = sessionId ? sessions.get(sessionId) : undefined;
-  if (!sessionId || !session) {
+  if (!sessionId || !session || session.socket.readyState !== WebSocket.OPEN) {
     codex.resolveServerRequest(request.id, { decision: "decline" });
     return;
   }
@@ -34,7 +36,9 @@ codex.onServerRequest((request) => {
     title: fileChange ? "Approve workspace file changes" : "Approve command execution",
     payload: request.params,
   });
-});
+}
+
+codex.onServerRequest(handleCodexApprovalRequest);
 
 export async function handleClientMessage(socket: WebSocket, claims: StudioClaims, raw: string) {
   const value = JSON.parse(raw) as unknown;
@@ -90,41 +94,51 @@ async function startSession(
   if (!claims.apiGrant) throw new Error("Operator runtime capability is missing");
   const broker = await registerStudioApiBroker({ grant: claims.apiGrant, targetId: event.targetId });
   const model = modelForCodex(event.modelId);
-  const thread = persisted.runtimeSessionId
-    ? await codex.resumeThread(persisted.runtimeSessionId)
-    : await codex.startThread({
-    cwd: sandboxPath,
-    baseInstructions: buildBaseInstructions(event.targetId, broker.url),
-    ...(model ? { model } : {}),
+  let session: OperatorSession | undefined;
+  try {
+    const thread = persisted.runtimeSessionId
+      ? await codex.resumeThread(persisted.runtimeSessionId)
+      : await codex.startThread({
+        cwd: sandboxPath,
+        baseInstructions: buildBaseInstructions(event.targetId, broker.url),
+        ...(model ? { model } : {}),
+      });
+    session = {
+      sessionId,
+      targetId: event.targetId,
+      userId: claims.userId,
+      sandboxPath,
+      threadId: thread.thread.id,
+      socket,
+      revokeApiBroker: broker.revoke,
+      ...(event.modelId ? { modelId: event.modelId } : {}),
+      ...(event.reasoningEffort ? { reasoningEffort: event.reasoningEffort } : {}),
+    };
+    sessions.set(sessionId, session);
+    threadToSession.set(thread.thread.id, sessionId);
+    await persistRuntimeBinding(claims, sessionId, thread.thread.id, "active");
+    send(socket, {
+      type: "session.ready",
+      sessionId,
+      targetId: event.targetId,
+      modelId: event.modelId,
     });
-  const session: OperatorSession = {
-    sessionId,
-    targetId: event.targetId,
-    userId: claims.userId,
-    sandboxPath,
-    threadId: thread.thread.id,
-    socket,
-    revokeApiBroker: broker.revoke,
-    ...(event.modelId ? { modelId: event.modelId } : {}),
-    ...(event.reasoningEffort ? { reasoningEffort: event.reasoningEffort } : {}),
-  };
-  sessions.set(sessionId, session);
-  threadToSession.set(thread.thread.id, sessionId);
-  await persistRuntimeBinding(claims, sessionId, thread.thread.id, "active");
-  send(socket, {
-    type: "session.ready",
-    sessionId,
-    targetId: event.targetId,
-    modelId: event.modelId,
-  });
-  if (event.message?.trim()) {
-  const turn = await codex.startTurn({
-    threadId: thread.thread.id,
-    message: event.message,
-    ...(model ? { model } : {}),
-    ...(event.reasoningEffort ? { effort: effortForCodexAppServer(event.reasoningEffort) } : {}),
-  });
-    session.currentTurnId = turn.turn.id;
+    if (event.message?.trim()) {
+      const turn = await codex.startTurn({
+        threadId: session.threadId,
+        message: event.message,
+        ...(model ? { model } : {}),
+        ...(event.reasoningEffort ? { effort: effortForCodexAppServer(event.reasoningEffort) } : {}),
+      });
+      session.currentTurnId = turn.turn.id;
+    }
+  } catch (error) {
+    if (session) {
+      sessions.delete(sessionId);
+      threadToSession.delete(session.threadId);
+    }
+    broker.revoke();
+    throw error;
   }
 }
 
@@ -133,6 +147,7 @@ async function assertPersistedSessionBinding(claims: StudioClaims, sessionId: st
   const base = process.env.STUDIO_API_BASE_URL ?? "http://studio:3000";
   const response = await fetch(`${base}/api/studio/operator/sessions/${encodeURIComponent(sessionId)}`, {
     headers: { authorization: `Bearer ${claims.apiGrant}` },
+    signal: AbortSignal.timeout(studioRequestTimeoutMs),
   });
   if (!response.ok) throw new Error("Operator session binding was rejected by Studio");
   const body = await response.json() as { session?: { targetId?: string; userId?: string; runtimeSessionId?: string | null } };
@@ -147,6 +162,7 @@ async function persistRuntimeBinding(claims: StudioClaims, sessionId: string, ru
   const response = await fetch(`${base}/api/studio/operator/sessions/${encodeURIComponent(sessionId)}`, {
     method: "PUT", headers: { authorization: `Bearer ${claims.apiGrant}`, "content-type": "application/json" },
     body: JSON.stringify({ runtimeSessionId, status }),
+    signal: AbortSignal.timeout(studioRequestTimeoutMs),
   });
   if (!response.ok) throw new Error("Studio rejected the operator runtime state transition");
 }

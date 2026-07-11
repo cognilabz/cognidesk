@@ -87,7 +87,6 @@ export async function getStudioSession(headers: Headers): Promise<StudioAuthSess
     .where(and(eq(sessionTable.token, token), gt(sessionTable.expiresAt, new Date())))
     .limit(1);
   if (!row) return null;
-  if (row.user.banned && (!row.user.banExpires || row.user.banExpires > new Date())) return null;
   if (isActivelyBanned(row.user)) return null;
 
   return {
@@ -121,7 +120,7 @@ async function getRuntimeGrantSession(token: string): Promise<StudioAuthSession 
   if (payload.aud !== "studio-api" || payload.expiresAt <= Date.now() || !payload.userId || !payload.sessionId || !payload.targetId) return null;
   await ensureStudioDatabase();
   const [row] = await db.select().from(user).where(eq(user.id, payload.userId)).limit(1);
-  if (!row || (row.banned && (!row.banExpires || row.banExpires > new Date()))) return null;
+  if (!row || isActivelyBanned(row)) return null;
   return {
     session: { id: payload.jti, token: "", userId: row.id, expiresAt: new Date(payload.expiresAt), createdAt: new Date(), updatedAt: new Date(), ipAddress: null, userAgent: "studio-runtime-grant" },
     user: row,

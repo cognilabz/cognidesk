@@ -13,12 +13,18 @@ const allowed = new Map<string, ReadonlySet<string>>([
 type Registration = { grant: string; targetId: string; expiresAt: number };
 const registrations = new Map<string, Registration>();
 let brokerOriginPromise: Promise<string> | null = null;
+const upstreamRequestTimeoutMs = 15_000;
 
 export async function registerStudioApiBroker(input: { grant: string; targetId: string; ttlMs?: number }) {
   const key = randomBytes(32).toString("base64url");
   registrations.set(key, { grant: input.grant, targetId: input.targetId, expiresAt: Date.now() + (input.ttlMs ?? 5 * 60_000) });
-  const origin = await brokerOrigin();
-  return { url: `${origin}/${key}`, revoke: () => registrations.delete(key) };
+  try {
+    const origin = await brokerOrigin();
+    return { url: `${origin}/${key}`, revoke: () => registrations.delete(key) };
+  } catch (error) {
+    registrations.delete(key);
+    throw error;
+  }
 }
 
 function brokerOrigin() {
@@ -54,7 +60,12 @@ async function handleBrokerRequest(request: IncomingMessage, response: ServerRes
     const headers = new Headers();
     if (request.headers["content-type"]) headers.set("content-type", String(request.headers["content-type"]));
     headers.set("authorization", `Bearer ${registration.grant}`);
-    const result = await fetch(upstream, { method, headers, ...(body ? { body } : {}) });
+    const result = await fetch(upstream, {
+      method,
+      headers,
+      signal: AbortSignal.timeout(upstreamRequestTimeoutMs),
+      ...(body ? { body } : {}),
+    });
     response.statusCode = result.status;
     response.setHeader("content-type", result.headers.get("content-type") ?? "application/json");
     response.end(Buffer.from(await result.arrayBuffer()));

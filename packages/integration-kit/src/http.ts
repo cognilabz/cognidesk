@@ -43,6 +43,7 @@ export interface ProviderJsonRetryOptions {
 }
 
 export class ProviderHttpError extends IntegrationError {
+  readonly name = "ProviderHttpError";
   readonly status: number;
   readonly statusText: string;
   readonly payload: unknown;

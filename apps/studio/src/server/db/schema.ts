@@ -220,7 +220,7 @@ export const studioOutbox = sqliteTable("studio_outbox", {
   id: text("id").primaryKey(),
   kind: text("kind", { enum: ["artifact.put", "artifact.delete"] }).notNull(),
   payloadJson: text("payload_json").notNull(),
-  status: text("status", { enum: ["pending", "processing", "completed", "failed"] }).default("pending").notNull(),
+  status: text("status", { enum: ["pending", "processing", "completed", "failed", "dead_letter"] }).default("pending").notNull(),
   attempts: integer("attempts").default(0).notNull(),
   lastError: text("last_error"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

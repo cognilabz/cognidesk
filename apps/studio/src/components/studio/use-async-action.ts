@@ -20,6 +20,7 @@ export function useAsyncAction() {
       if (version === versionRef.current) setBusyAction(null);
     }
   }, []);
+  const clearActionError = useCallback(() => setActionError(null), []);
 
-  return { actionError, busyAction, clearActionError: () => setActionError(null), run };
+  return { actionError, busyAction, clearActionError, run };
 }

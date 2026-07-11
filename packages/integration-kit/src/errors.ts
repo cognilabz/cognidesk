@@ -22,14 +22,14 @@ export interface IntegrationErrorContext {
 }
 
 export interface NormalizedIntegrationErrorShape extends IntegrationErrorContext {
-  name: "IntegrationError";
+  name: string;
   code: IntegrationErrorCode;
   message: string;
   cause?: unknown;
 }
 
 export class IntegrationError extends Error implements NormalizedIntegrationErrorShape {
-  readonly name = "IntegrationError";
+  readonly name: string = "IntegrationError";
   readonly code: IntegrationErrorCode;
   readonly providerPackageId?: string | undefined;
   readonly provider?: string | undefined;
@@ -81,7 +81,7 @@ export function normalizeIntegrationError(
 
 export function integrationErrorToJSON(error: IntegrationError): NormalizedIntegrationErrorShape {
   const result: NormalizedIntegrationErrorShape = {
-    name: "IntegrationError",
+    name: error.name,
     code: error.code,
     message: error.message,
   };

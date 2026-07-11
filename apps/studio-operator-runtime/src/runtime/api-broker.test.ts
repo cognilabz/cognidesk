@@ -26,6 +26,9 @@ describe("operator Studio API broker", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ authorization: "Bearer secret-grant" });
     expect(upstream).toHaveBeenCalledOnce();
+    expect(upstream).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({
+      signal: expect.any(AbortSignal),
+    }));
     registration.revoke();
   });
 

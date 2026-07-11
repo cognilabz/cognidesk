@@ -929,33 +929,6 @@ function sameStringSelection(left: readonly string[], right: readonly string[]) 
   return left.every((value) => rightValues.has(value));
 }
 
-function EventMiniTable(props: { title: string; rows: EventRow[]; emptyText: string }) {
-  return (
-    <div>
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">{props.title}</span>
-      {props.rows.length ? (
-        <div className="mt-2 max-h-32 overflow-auto rounded-lg border border-slate-200">
-          <table className="w-full table-fixed border-collapse text-xs">
-            <tbody>
-              {props.rows.slice(-5).map((row) => (
-                <tr key={`${props.title}-${row.key}`}>
-                  <td className="w-14 border-b border-slate-100 px-2 py-2 align-top font-mono text-slate-500">{row.offset}</td>
-                  <td className="border-b border-slate-100 px-2 py-2 align-top">
-                    <span className="block break-words font-medium text-slate-800">{row.type}</span>
-                    <span className="mt-1 line-clamp-2 break-words leading-5 text-slate-500">{row.summary}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="mt-2 text-xs leading-5 text-slate-500">{props.emptyText}</p>
-      )}
-    </div>
-  );
-}
-
 export function JourneyContextBadge(props: { context: JourneyStepContext; compact?: boolean }) {
   const journeyId = props.context.journeyId;
   const stateLabel = props.context.stateIds.join(", ");

@@ -142,14 +142,12 @@ export function categoryOperationAliasMap<const Profile extends { operations: re
   ) as CategoryOperationAliasMap<OperationAliasOf<Profile["operations"][number]>>;
 }
 
-/**
- * Derive provider coverage using the canonical core contract.
- * @deprecated The two-argument alias-only form remains for source compatibility.
- */
+/** Derive provider coverage using the canonical core contract. */
 export function deriveProviderCapabilityCoverage(input: {
   profile: IntegrationCategoryProfileInput;
   manifest: ProviderManifestInput;
 }): ProviderCapabilityCoverageReport;
+/** @deprecated Use the object-form overload with a profile and manifest. */
 export function deriveProviderCapabilityCoverage(
   profile: IntegrationCategoryProfile,
   supportedOperationAliases: readonly string[],

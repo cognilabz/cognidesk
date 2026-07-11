@@ -1,8 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { prepareSandbox } from "./sandbox.js";
-import { codex, handleClientMessage, sessions, threadToSession } from "./sessions.js";
+import { codex, handleClientMessage, handleCodexApprovalRequest, sessions, threadToSession } from "./sessions.js";
 import type { OperatorSession, StudioClaims } from "./types.js";
+
+const { registerStudioApiBroker, revokeApiBroker } = vi.hoisted(() => {
+  const revokeApiBroker = vi.fn();
+  return {
+    revokeApiBroker,
+    registerStudioApiBroker: vi.fn(async () => ({
+      url: "http://127.0.0.1:1234/opaque",
+      revoke: revokeApiBroker,
+    })),
+  };
+});
+
+vi.mock("./api-broker.js", () => ({ registerStudioApiBroker }));
 
 vi.mock("./sandbox.js", () => {
   return {
@@ -20,6 +33,8 @@ describe("operator runtime session authorization", () => {
     sessions.clear();
     threadToSession.clear();
     vi.mocked(prepareSandbox).mockClear();
+    registerStudioApiBroker.mockClear();
+    revokeApiBroker.mockClear();
     vi.spyOn(codex, "startThread").mockResolvedValue({ thread: { id: "new-thread" }, model: "codex-default" });
     vi.spyOn(codex, "startTurn").mockResolvedValue({ turn: { id: "next-turn" } });
     vi.spyOn(codex, "interruptTurn").mockResolvedValue(undefined);
@@ -186,6 +201,70 @@ describe("operator runtime session authorization", () => {
 
     expect(prepareSandbox).not.toHaveBeenCalled();
     expect(codex.startThread).not.toHaveBeenCalled();
+  });
+
+  it("sets deadlines on Studio binding reads and writes", async () => {
+    const fetchMock = vi.mocked(fetch);
+
+    await handleClientMessage(socket, claims(), JSON.stringify({
+      type: "session.start",
+      sessionId,
+      targetId: "target-1",
+    }));
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, expect.any(String), expect.objectContaining({
+      signal: expect.any(AbortSignal),
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({
+      method: "PUT",
+      signal: expect.any(AbortSignal),
+    }));
+  });
+
+  it("revokes the API broker and removes partial state when startup fails", async () => {
+    vi.mocked(codex.startThread).mockRejectedValueOnce(new Error("app-server unavailable"));
+
+    await expect(handleClientMessage(socket, claims(), JSON.stringify({
+      type: "session.start",
+      sessionId,
+      targetId: "target-1",
+    }))).rejects.toThrow("app-server unavailable");
+
+    expect(revokeApiBroker).toHaveBeenCalledOnce();
+    expect(sessions.has(sessionId)).toBe(false);
+    expect(threadToSession.has("new-thread")).toBe(false);
+  });
+
+  it("revokes the API broker and rolls back maps when persistence fails", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ session: { targetId: "target-1", userId: "owner" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+    await expect(handleClientMessage(socket, claims(), JSON.stringify({
+      type: "session.start",
+      sessionId,
+      targetId: "target-1",
+    }))).rejects.toThrow("Studio rejected");
+
+    expect(revokeApiBroker).toHaveBeenCalledOnce();
+    expect(sessions.has(sessionId)).toBe(false);
+    expect(threadToSession.has("new-thread")).toBe(false);
+  });
+
+  it("declines approvals when the client socket is already closed", () => {
+    const closedSocket = { readyState: WebSocket.CLOSED, send: vi.fn() } as unknown as WebSocket;
+    sessions.set(sessionId, session({ socket: closedSocket }));
+    threadToSession.set("thread-1", sessionId);
+    const resolve = vi.spyOn(codex, "resolveServerRequest").mockImplementation(() => undefined);
+
+    handleCodexApprovalRequest({
+      id: 42,
+      method: "execCommandApproval",
+      params: { threadId: "thread-1" },
+    });
+
+    expect(resolve).toHaveBeenCalledWith(42, { decision: "decline" });
+    expect(closedSocket.send).not.toHaveBeenCalled();
   });
 });
 

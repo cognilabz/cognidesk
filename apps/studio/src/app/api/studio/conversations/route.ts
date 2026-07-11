@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { getStudioSession } from "@/server/auth";
-import { authErrorResponse, requirePermission } from "@/server/rbac";
+import { authErrorResponse, requirePermission, StudioAuthError } from "@/server/rbac";
 import { fetchTargetConversations } from "@/server/target";
 
 export const runtime = "nodejs";
@@ -24,9 +24,11 @@ export async function GET(request: Request) {
   }
 }
 
-function integerParam(value: string | null, min: number, max: number) {
+export function integerParam(value: string | null, min: number, max: number) {
   if (value === null) return undefined;
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) throw new Error(`Query parameter must be an integer between ${min} and ${max}`);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw new StudioAuthError(`Query parameter must be an integer between ${min} and ${max}`, 400);
+  }
   return parsed;
 }

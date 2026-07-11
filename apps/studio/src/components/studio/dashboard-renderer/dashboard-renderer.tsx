@@ -101,7 +101,7 @@ function DashboardRendererContent(props: {
       if (!controller.signal.aborted) {
         setRefreshErrors((items) => ({
           ...items,
-          [dataset.id]: error instanceof Error ? error.message : "Dashboard data request failed",
+          [dataset.id]: dashboardRefreshErrorMessage(error),
         }));
       }
     } finally {
@@ -240,6 +240,12 @@ function DashboardRendererContent(props: {
       ) : null}
     </div>
   );
+}
+
+export function dashboardRefreshErrorMessage(error: unknown): string {
+  if (error instanceof z.ZodError) return error.message || "Dashboard data response was invalid";
+  if (error instanceof Error) return error.message;
+  return "Dashboard data request failed";
 }
 
 async function dashboardDataErrorMessage(response: Response) {

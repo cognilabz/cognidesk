@@ -36,7 +36,8 @@ export function authErrorResponse(error: unknown) {
     return Response.json({ error: error.message }, { status: error.status });
   }
   if (error instanceof ZodError) {
-    return Response.json({ error: "Invalid request", issues: error.issues }, { status: 400 });
+    const issues = error.issues.map(({ path, message }) => ({ path, message }));
+    return Response.json({ error: "Invalid request", issues }, { status: 400 });
   }
   const requestId = crypto.randomUUID();
   console.error(`[${requestId}] Studio request failed`, error);

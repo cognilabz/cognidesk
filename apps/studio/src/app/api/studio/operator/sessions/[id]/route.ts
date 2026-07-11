@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getStudioSession } from "@/server/auth";
-import { authErrorResponse, requirePermission, userRole } from "@/server/rbac";
+import { authErrorResponse, requirePermission, StudioAuthError, userRole } from "@/server/rbac";
 import {
   appendOperatorMessage,
   deleteOperatorSession,
@@ -28,7 +28,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   try {
     const session = await getStudioSession(await headers());
     requirePermission(session, "operator:use");
-    if (!session?.grantPermissions) throw new (await import("@/server/rbac")).StudioAuthError("Runtime capability required", 403);
+    if (!session?.grantPermissions) throw new StudioAuthError("Runtime capability required", 403);
     const { id } = await context.params;
     const body = RuntimeBindingSchema.parse(await request.json());
     const updated = await bindOperatorRuntime({ sessionId: id, userId: session.user.id, ...body });
