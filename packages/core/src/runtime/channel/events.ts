@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { ConversationRecord, RuntimeEventInput } from "../../storage.js";
 import type {
   CapabilityUseDecision,
@@ -24,6 +23,7 @@ import type {
   RuntimeEventEmitter,
   RuntimeOptions,
 } from "../types.js";
+import { createRuntimeId } from "../id.js";
 
 export function terminalBindingResult(binding?: ChannelEventBindingInput): {
   outcome: "ignored" | "deferred" | "handoff-review" | "blocked";
@@ -239,7 +239,7 @@ export function materializeChannelOutputResolution(args: {
 }): ChannelOutputResolution {
   const decision = defineChannelOutputResolutionDecision(args.decision);
   return {
-    id: randomUUID(),
+    id: createRuntimeId(),
     ...(args.intent.id ? { intentId: args.intent.id } : {}),
     ...decision,
     status: decision.status ?? channelOutputStatus(decision.outcome),
