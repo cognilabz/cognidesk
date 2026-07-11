@@ -33,6 +33,11 @@ export interface ProviderJsonRetryOptions {
   statusCodes?: readonly number[] | undefined;
   baseDelayMs?: number | undefined;
   maxDelayMs?: number | undefined;
+  /**
+   * Retry mutating requests even when they do not carry an idempotency key.
+   * Enable only when the provider guarantees that repeating the operation is safe.
+   */
+  retryUnsafeMethods?: boolean | undefined;
 }
 
 const DEFAULT_RETRY_ATTEMPTS = 3;
@@ -164,6 +169,7 @@ function shouldRetryProviderJsonRequest(
 ): boolean {
   if (attempt >= attempts - 1) return false;
   if (input.signal?.aborted) return false;
+  if (!isProviderRequestRetrySafe(input)) return false;
 
   const status = typeof error === "object" && error !== null && "status" in error
     ? Number((error as { status?: unknown }).status)
@@ -173,6 +179,19 @@ function shouldRetryProviderJsonRequest(
   const retry = typeof input.retry === "object" ? input.retry : undefined;
   const statusCodes = retry?.statusCodes ?? [408, 409, 425, 429, 500, 502, 503, 504];
   return statusCodes.includes(status);
+}
+
+function isProviderRequestRetrySafe(input: ProviderJsonRequestInput): boolean {
+  if ((input.method ?? "GET") === "GET") return true;
+  if (hasProviderIdempotencyKey(input)) return true;
+  return typeof input.retry === "object" && input.retry.retryUnsafeMethods === true;
+}
+
+function hasProviderIdempotencyKey(input: ProviderJsonRequestInput): boolean {
+  if (input.idempotencyKey?.trim()) return true;
+  return Object.entries(input.headers ?? {}).some(([name, value]) =>
+    name.toLowerCase() === "idempotency-key" && Boolean(value?.trim())
+  );
 }
 
 function retryDelayMs(retry: ProviderJsonRequestInput["retry"], attempt: number): number {

@@ -85,11 +85,17 @@ export async function getStudioSession(headers: Headers): Promise<StudioAuthSess
     .where(and(eq(sessionTable.token, token), gt(sessionTable.expiresAt, new Date())))
     .limit(1);
   if (!row) return null;
+  if (isActivelyBanned(row.user)) return null;
 
   return {
     session: row.session,
     user: row.user,
   } as StudioAuthSession;
+}
+
+function isActivelyBanned(account: typeof user.$inferSelect, now = new Date()) {
+  if (!account.banned) return false;
+  return account.banExpires === null || account.banExpires > now;
 }
 
 export async function hasStudioUsers() {

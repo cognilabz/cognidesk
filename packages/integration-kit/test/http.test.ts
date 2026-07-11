@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   providerJsonRequest,
   providerRequestUrl,
-} from "../src/index.js";
+} from "../src/http.js";
 
 describe("providerJsonRequest", () => {
   it("builds encoded provider request URLs", () => {
@@ -68,6 +68,69 @@ describe("providerJsonRequest", () => {
       path: "/tickets",
       fetch: fetchMock,
       retry: { attempts: 2 },
+    })).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a POST after a transient provider response", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "busy" }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await expect(providerJsonRequest({
+      baseUrl: "https://provider.example",
+      path: "/tickets",
+      method: "POST",
+      body: { subject: "Duplicate-sensitive ticket" },
+      fetch: fetchMock,
+      providerName: "Example",
+      retry: { attempts: 2 },
+    })).rejects.toMatchObject({ status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a POST after a transient network failure", async () => {
+    const error = Object.assign(new Error("socket reset"), { code: "ECONNRESET" });
+    const fetchMock = vi.fn().mockRejectedValue(error);
+
+    await expect(providerJsonRequest({
+      baseUrl: "https://provider.example",
+      path: "/tickets",
+      method: "POST",
+      fetch: fetchMock,
+      retry: { attempts: 2 },
+    })).rejects.toBe(error);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a POST protected by an idempotency key header", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("socket reset"), { code: "ECONNRESET" }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await expect(providerJsonRequest({
+      baseUrl: "https://provider.example",
+      path: "/tickets",
+      method: "POST",
+      body: { subject: "Idempotent ticket" },
+      headers: { "Idempotency-Key": "ticket-123" },
+      fetch: fetchMock,
+      retry: { attempts: 2 },
+    })).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows an explicit opt-in to retry unsafe methods", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "rate limited" }), { status: 429 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await expect(providerJsonRequest({
+      baseUrl: "https://provider.example",
+      path: "/provider-guaranteed-idempotent-action",
+      method: "POST",
+      fetch: fetchMock,
+      retry: { attempts: 2, retryUnsafeMethods: true },
     })).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
