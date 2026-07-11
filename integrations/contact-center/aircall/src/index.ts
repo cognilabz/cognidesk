@@ -23,7 +23,7 @@ type ProviderRestRequestInput = Parameters<typeof providerJsonRequest>[0] & {
 };
 
 function providerRestRequest<T = unknown>(input: ProviderRestRequestInput): Promise<T> {
-  return providerJsonRequest<T>(input as Parameters<typeof providerJsonRequest>[0]);
+  return providerJsonRequest<T>(input);
 }
 
 export interface AircallClientOptions {

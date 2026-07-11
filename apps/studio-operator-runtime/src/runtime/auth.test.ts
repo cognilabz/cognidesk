@@ -55,7 +55,9 @@ describe("operator runtime WebSocket authentication", () => {
       userId: "user-1",
       role: "operator",
       permissions: ["operator:use"],
-      sessionToken: "session-token",
+      apiGrant: "short-lived-grant",
+      sessionId: "session-1",
+      targetId: "target-1",
     }, {
       NODE_ENV: "production",
       STUDIO_OPERATOR_RUNTIME_SECRET: "runtime-secret",
@@ -71,7 +73,9 @@ describe("operator runtime WebSocket authentication", () => {
       userId: "user-1",
       role: "operator",
       permissions: ["operator:use"],
-      sessionToken: "session-token",
+      apiGrant: "short-lived-grant",
+      sessionId: "session-1",
+      targetId: "target-1",
     });
   });
 

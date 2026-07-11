@@ -146,14 +146,13 @@ export async function appendOperatorMessage(input: {
   if (!session) return false;
 
   const now = new Date();
-  await db.insert(operatorMessages).values({
-    id: randomUUID(),
-    sessionId: input.sessionId,
-    role: input.role,
-    contentJson: JSON.stringify(input.content),
-    createdAt: now,
-  });
-  await db.update(operatorSessions).set({ updatedAt: now }).where(eq(operatorSessions.id, input.sessionId));
+  await db.batch([
+    db.insert(operatorMessages).values({
+      id: randomUUID(), sessionId: input.sessionId, role: input.role,
+      contentJson: JSON.stringify(input.content), createdAt: now,
+    }),
+    db.update(operatorSessions).set({ updatedAt: now }).where(eq(operatorSessions.id, input.sessionId)),
+  ]);
   return true;
 }
 
@@ -175,7 +174,16 @@ export async function upsertOperatorArtifact(input: {
     createdAt: now,
     updatedAt: now,
   };
-  await db.insert(operatorArtifacts).values(row);
-  await db.update(operatorSessions).set({ updatedAt: now }).where(eq(operatorSessions.id, input.sessionId));
+  await db.batch([
+    db.insert(operatorArtifacts).values(row),
+    db.update(operatorSessions).set({ updatedAt: now }).where(eq(operatorSessions.id, input.sessionId)),
+  ]);
   return row;
+}
+
+export async function bindOperatorRuntime(input: { sessionId: string; userId: string; runtimeSessionId: string; status: "active" | "completed" | "failed" }) {
+  const result = await db.update(operatorSessions).set({
+    runtimeSessionId: input.runtimeSessionId, status: input.status, updatedAt: new Date(),
+  }).where(and(eq(operatorSessions.id, input.sessionId), eq(operatorSessions.userId, input.userId)));
+  return result.rowsAffected === 1;
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import type { StudioDashboardDataset } from "@cognidesk/studio-contracts";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "../format";
@@ -39,7 +40,8 @@ function DashboardRendererContent(props: {
   const baseDatasets = props.previewDashboard.artifact.datasets;
   const [datasetOverrides, setDatasetOverrides] = useState<Record<string, StudioDashboardDataset>>({});
   const [refreshErrors, setRefreshErrors] = useState<Record<string, string>>({});
-  const [refreshingDatasetId, setRefreshingDatasetId] = useState<string | null>(null);
+  const [refreshingDatasetIds, setRefreshingDatasetIds] = useState<Set<string>>(() => new Set());
+  const refreshControllersRef = useRef(new Map<string, AbortController>());
   const [activeTab, setActiveTab] = useState<DashboardRendererTab>("dashboard");
   const [visibleRowsByWidget, setVisibleRowsByWidget] = useState<Record<string, number>>({});
   const datasets = useMemo(
@@ -63,19 +65,24 @@ function DashboardRendererContent(props: {
   );
 
   const refreshDataset = useCallback(async (dataset: StudioDashboardDataset) => {
-    setRefreshingDatasetId(dataset.id);
+    refreshControllersRef.current.get(dataset.id)?.abort();
+    const controller = new AbortController();
+    refreshControllersRef.current.set(dataset.id, controller);
+    setRefreshingDatasetIds((ids) => new Set(ids).add(dataset.id));
     try {
       const response = await fetch("/api/studio/dashboard-data", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(dataset.source),
+        signal: controller.signal,
       });
       if (!response.ok) {
         const message = await dashboardDataErrorMessage(response);
         setRefreshErrors((items) => ({ ...items, [dataset.id]: message }));
         return;
       }
-      const data = await response.json() as { dataset: StudioDashboardDataset };
+      const data = dashboardDatasetResponseSchema.parse(await response.json());
+      if (controller.signal.aborted || refreshControllersRef.current.get(dataset.id) !== controller) return;
       setRefreshErrors((items) => {
         if (!(dataset.id in items)) return items;
         const { [dataset.id]: _removed, ...rest } = items;
@@ -87,12 +94,31 @@ function DashboardRendererContent(props: {
           ...dataset,
           capturedAt: data.dataset.capturedAt,
           data: data.dataset.data,
-          source: data.dataset.source,
+          source: dataset.source,
         },
       }));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setRefreshErrors((items) => ({
+          ...items,
+          [dataset.id]: dashboardRefreshErrorMessage(error),
+        }));
+      }
     } finally {
-      setRefreshingDatasetId(null);
+      if (refreshControllersRef.current.get(dataset.id) === controller) {
+        refreshControllersRef.current.delete(dataset.id);
+        setRefreshingDatasetIds((ids) => {
+          const next = new Set(ids);
+          next.delete(dataset.id);
+          return next;
+        });
+      }
     }
+  }, []);
+
+  useEffect(() => () => {
+    for (const controller of refreshControllersRef.current.values()) controller.abort();
+    refreshControllersRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -131,14 +157,14 @@ function DashboardRendererContent(props: {
             {liveDatasets.map((dataset) => (
               <Button
                 className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                disabled={refreshingDatasetId === dataset.id}
+                disabled={refreshingDatasetIds.has(dataset.id)}
                 key={dataset.id}
                 onClick={() => void refreshDataset(dataset)}
                 size="sm"
                 type="button"
                 variant="outline"
               >
-                <RefreshCwIcon className={cn(refreshingDatasetId === dataset.id && "animate-spin")} />
+                <RefreshCwIcon className={cn(refreshingDatasetIds.has(dataset.id) && "animate-spin")} />
                 Refresh {dataset.title}
               </Button>
             ))}
@@ -216,6 +242,12 @@ function DashboardRendererContent(props: {
   );
 }
 
+export function dashboardRefreshErrorMessage(error: unknown): string {
+  if (error instanceof z.ZodError) return error.message || "Dashboard data response was invalid";
+  if (error instanceof Error) return error.message;
+  return "Dashboard data request failed";
+}
+
 async function dashboardDataErrorMessage(response: Response) {
   try {
     const body = await response.json() as unknown;
@@ -228,3 +260,10 @@ async function dashboardDataErrorMessage(response: Response) {
   }
   return `Dashboard data request failed with ${response.status}`;
 }
+
+const dashboardDatasetResponseSchema = z.object({
+  dataset: z.object({
+    capturedAt: z.string(),
+    data: z.unknown(),
+  }),
+});

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { CompiledAgent, EventRoutingMode, JourneyEventDefinition } from "../../definition.js";
 import type { ConversationRecord, RuntimeEventInput } from "../../storage.js";
 import {
@@ -18,6 +17,7 @@ import type {
   TextGenerationOutput,
 } from "../../types.js";
 import { listConversationMessages } from "../history.js";
+import { createRuntimeId } from "../id.js";
 import {
   createGeneratedPreambleMessages,
   normalizeGeneratedPreamble,
@@ -40,7 +40,7 @@ export async function emitRuntimeEvent<TEvent extends RuntimeEventInput>(
 ): Promise<RuntimeEvent> {
   const stored = await options.storage.appendEvent({
     ...event,
-    id: event.id ?? randomUUID(),
+    id: event.id ?? createRuntimeId(),
     createdAt: event.createdAt ?? new Date().toISOString(),
     telemetry: activeRuntimeEventTelemetry(options),
   });

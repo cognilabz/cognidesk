@@ -39,7 +39,7 @@ export function sandboxPathForSession(sessionId: string) {
   return path;
 }
 
-export function buildBaseInstructions(targetId: string, sessionToken?: string) {
+export function buildBaseInstructions(targetId: string, apiBrokerUrl?: string) {
   const pack = getStudioOperatorSkillPack();
   const studioApiBaseUrl = process.env.STUDIO_API_BASE_URL ?? "http://studio:3000";
   return [
@@ -47,7 +47,7 @@ export function buildBaseInstructions(targetId: string, sessionToken?: string) {
     "",
     `Active Studio Target: ${targetId}`,
     `Studio API base URL: ${studioApiBaseUrl}`,
-    sessionToken ? `Studio API authentication: include Authorization: Bearer ${sessionToken} on /api/studio requests.` : "Studio API authentication: use the credentials provided by the runtime environment.",
+    apiBrokerUrl ? `Studio API broker: use ${apiBrokerUrl}/api/studio for Studio requests. Do not add authentication headers. The broker is restricted to this operator session.` : "Studio API access is unavailable for this session.",
     "To explain the agent, read /api/studio/introspection and cite concrete journey, tool, and knowledge names.",
     "To inspect channel or policy metadata derived from the compiled SDK target, read /api/studio/configuration. Treat it as read-only target introspection, not a separate Studio-owned config.",
     "For reporting questions, textual analysis, and dashboards, read generic datasets through /api/studio/data by POSTing { capability, targetId, params }. /api/studio/dashboard-data is a legacy alias for the same data layer.",

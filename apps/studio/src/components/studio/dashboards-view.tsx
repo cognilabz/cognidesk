@@ -9,6 +9,7 @@ import { conversationJourneyActivity, conversationLifecycleDistribution, convers
 import { DashboardRenderer } from "./dashboard-renderer";
 import { formatDateTime } from "./format";
 import { Button, DataTable, EmptyState, Metric, PageHeader, Panel, PanelHeader } from "./ui";
+import { useAsyncAction } from "./use-async-action";
 
 export function DashboardsView(props: {
   dashboards: DashboardRow[];
@@ -19,26 +20,33 @@ export function DashboardsView(props: {
   const { push, refresh } = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [previewDashboard, setPreviewDashboard] = useState<PreviewDashboard>(props.initialPreviewDashboard);
+  const { actionError, busyAction, run } = useAsyncAction();
 
   async function openDashboard(id: string) {
-    const response = await fetch(`/api/studio/dashboards/${id}`);
-    if (!response.ok) return;
-    setPreviewDashboard(await response.json() as PreviewDashboard);
+    await run(`open:${id}`, async () => {
+      const response = await fetch(`/api/studio/dashboards/${id}`);
+      if (!response.ok) throw new Error(await responseError(response, "Could not open dashboard"));
+      setPreviewDashboard(await response.json() as PreviewDashboard);
+    });
   }
 
   async function publishDashboard(id: string) {
-    const response = await fetch(`/api/studio/dashboards/${id}/publish`, { method: "POST" });
-    if (!response.ok) return;
-    const data = await response.json() as { dashboard: NonNullable<PreviewDashboard>["artifact"] };
-    setPreviewDashboard((current) => current ? { ...current, artifact: data.dashboard } : current);
-    refresh();
+    await run(`publish:${id}`, async () => {
+      const response = await fetch(`/api/studio/dashboards/${id}/publish`, { method: "POST" });
+      if (!response.ok) throw new Error(await responseError(response, "Could not publish dashboard"));
+      const data = await response.json() as { dashboard: NonNullable<PreviewDashboard>["artifact"] };
+      setPreviewDashboard((current) => current ? { ...current, artifact: data.dashboard } : current);
+      refresh();
+    });
   }
 
   async function deleteDashboard(id: string) {
-    const response = await fetch(`/api/studio/dashboards/${id}`, { method: "DELETE" });
-    if (!response.ok) return;
-    setPreviewDashboard(null);
-    refresh();
+    await run(`delete:${id}`, async () => {
+      const response = await fetch(`/api/studio/dashboards/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error(await responseError(response, "Could not delete dashboard"));
+      setPreviewDashboard(null);
+      refresh();
+    });
   }
 
   return (
@@ -70,6 +78,7 @@ export function DashboardsView(props: {
               } ${sidebarCollapsed ? "grid-cols-1 justify-items-center px-0" : ""}`}
               key={dashboard.id}
               type="button"
+              disabled={busyAction !== null}
               onClick={() => openDashboard(dashboard.id)}
               title={dashboard.title}
             >
@@ -83,6 +92,7 @@ export function DashboardsView(props: {
       </aside>
 
       <section className="min-w-0">
+        {actionError ? <div className="m-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{actionError}</div> : null}
         {previewDashboard ? (
           <>
             <PageHeader
@@ -92,13 +102,14 @@ export function DashboardsView(props: {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     className="border-slate-200 text-slate-700 hover:bg-slate-50"
+                    disabled={busyAction !== null}
                     onClick={() => deleteDashboard(previewDashboard.artifact.id)}
                   >
                     <Trash2 size={16} />
                     Delete
                   </Button>
                   {previewDashboard.artifact.status !== "published" ? (
-                    <Button onClick={() => publishDashboard(previewDashboard.artifact.id)}>
+                    <Button disabled={busyAction !== null} onClick={() => publishDashboard(previewDashboard.artifact.id)}>
                       <CheckCircle2 size={16} />
                       Publish
                     </Button>
@@ -131,6 +142,11 @@ export function DashboardsView(props: {
       </section>
     </section>
   );
+}
+
+async function responseError(response: Response, fallback: string) {
+  const body = await response.json().catch(() => null) as { error?: unknown } | null;
+  return typeof body?.error === "string" ? body.error : `${fallback} (${response.status})`;
 }
 
 function ConversationDashboard(props: {

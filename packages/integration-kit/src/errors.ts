@@ -22,14 +22,14 @@ export interface IntegrationErrorContext {
 }
 
 export interface NormalizedIntegrationErrorShape extends IntegrationErrorContext {
-  name: "IntegrationError";
+  name: string;
   code: IntegrationErrorCode;
   message: string;
   cause?: unknown;
 }
 
 export class IntegrationError extends Error implements NormalizedIntegrationErrorShape {
-  readonly name = "IntegrationError";
+  readonly name: string = "IntegrationError";
   readonly code: IntegrationErrorCode;
   readonly providerPackageId?: string | undefined;
   readonly provider?: string | undefined;
@@ -81,7 +81,7 @@ export function normalizeIntegrationError(
 
 export function integrationErrorToJSON(error: IntegrationError): NormalizedIntegrationErrorShape {
   const result: NormalizedIntegrationErrorShape = {
-    name: "IntegrationError",
+    name: error.name,
     code: error.code,
     message: error.message,
   };
@@ -92,7 +92,9 @@ export function integrationErrorToJSON(error: IntegrationError): NormalizedInteg
   if (error.statusCode !== undefined) result.statusCode = error.statusCode;
   if (error.retryable !== undefined) result.retryable = error.retryable;
   if (error.details !== undefined) result.details = error.details;
-  if (error.cause !== undefined) result.cause = error.cause;
+  // Causes frequently contain Response/request objects, credentials, circular
+  // references, or provider payloads. Keep the wire shape deterministic and
+  // safe; callers can inspect `error.cause` locally when debugging.
   return result;
 }
 

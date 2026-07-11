@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import type { CompiledAgent } from "../definition.js";
 import type { ConversationRecord, StorageAdapter } from "../storage.js";
 import type { RuntimeEvent } from "../types.js";
 import { AbortError } from "./errors.js";
 import { abortErrorFromSignal } from "./cancellation.js";
+import { createRuntimeId } from "./id.js";
 import type { ActiveTurn, HandleUserMessageResult, RuntimeEventEmitter } from "./types.js";
 
 export async function beginUserTurn(args: {
@@ -33,7 +33,7 @@ export async function beginUserTurn(args: {
   else args.signal?.addEventListener("abort", abortFromParent, { once: true });
 
   const turn: ActiveTurn = {
-    id: randomUUID(),
+    id: createRuntimeId(),
     conversationId: args.conversationId,
     controller,
     interruptedByNewMessage: false,

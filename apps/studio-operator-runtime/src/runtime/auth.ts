@@ -61,7 +61,9 @@ export function claimsFromTrustedStudioHeaders(
     userId: claims.userId,
     role: claims.role,
     ...(claims.permissions ? { permissions: [...claims.permissions] } : {}),
-    ...(claims.sessionToken ? { sessionToken: claims.sessionToken } : {}),
+    ...(claims.apiGrant ? { apiGrant: claims.apiGrant } : {}),
+    ...(claims.sessionId ? { sessionId: claims.sessionId } : {}),
+    ...(claims.targetId ? { targetId: claims.targetId } : {}),
   };
 }
 
@@ -91,7 +93,9 @@ function parseSignedClaims(encodedClaims: string): SignedStudioRuntimeClaims {
   const permissions = Array.isArray(value.permissions)
     ? value.permissions.filter((permission): permission is string => typeof permission === "string")
     : undefined;
-  const sessionToken = typeof value.sessionToken === "string" ? value.sessionToken.trim() : undefined;
+  const apiGrant = typeof value.apiGrant === "string" ? value.apiGrant.trim() : undefined;
+  const sessionId = typeof value.sessionId === "string" ? value.sessionId.trim() : undefined;
+  const targetId = typeof value.targetId === "string" ? value.targetId.trim() : undefined;
   if (!userId || !role || !Number.isFinite(expiresAt)) {
     throw new Error("Studio Operator Runtime WebSocket authentication failed");
   }
@@ -100,7 +104,9 @@ function parseSignedClaims(encodedClaims: string): SignedStudioRuntimeClaims {
     role,
     expiresAt,
     ...(permissions ? { permissions } : {}),
-    ...(sessionToken ? { sessionToken } : {}),
+    ...(apiGrant ? { apiGrant } : {}),
+    ...(sessionId ? { sessionId } : {}),
+    ...(targetId ? { targetId } : {}),
   };
 }
 

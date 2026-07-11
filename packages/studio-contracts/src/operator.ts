@@ -110,7 +110,7 @@ export const StudioOperatorServerEventSchema = z.discriminatedUnion("type", [
     type: z.literal("approval.required"),
     sessionId: StudioOperatorSessionIdSchema,
     approvalId: z.string(),
-    action: z.enum(["publish_dashboard", "create_pr", "grant_credentials", "update_configuration"]),
+    action: z.enum(["publish_dashboard", "create_pr", "grant_credentials", "update_configuration", "execute_command", "modify_files"]),
     title: z.string(),
     payload: z.unknown(),
   }),

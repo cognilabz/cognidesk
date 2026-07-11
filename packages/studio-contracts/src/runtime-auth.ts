@@ -8,7 +8,10 @@ export interface StudioRuntimeClaims {
   userId: string;
   role: string;
   permissions?: readonly string[];
-  sessionToken?: string;
+  /** Short-lived, audience-bound Studio API capability. Never a browser session. */
+  apiGrant?: string;
+  sessionId?: string;
+  targetId?: string;
 }
 
 export interface SignedStudioRuntimeClaims extends StudioRuntimeClaims {
@@ -25,7 +28,9 @@ export function signStudioRuntimeHeaders(
     userId: claims.userId,
     role: claims.role,
     ...(claims.permissions ? { permissions: claims.permissions } : {}),
-    ...(claims.sessionToken ? { sessionToken: claims.sessionToken } : {}),
+    ...(claims.apiGrant ? { apiGrant: claims.apiGrant } : {}),
+    ...(claims.sessionId ? { sessionId: claims.sessionId } : {}),
+    ...(claims.targetId ? { targetId: claims.targetId } : {}),
     expiresAt: now + (options.ttlMs ?? defaultStudioRuntimeClaimsTtlMs),
   };
   const encodedClaims = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");

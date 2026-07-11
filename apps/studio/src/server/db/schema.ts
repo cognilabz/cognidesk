@@ -216,6 +216,17 @@ export const validationRuns = sqliteTable("validation_runs", {
   index("validation_session_idx").on(table.sessionId),
 ]);
 
+export const studioOutbox = sqliteTable("studio_outbox", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["artifact.put", "artifact.delete"] }).notNull(),
+  payloadJson: text("payload_json").notNull(),
+  status: text("status", { enum: ["pending", "processing", "completed", "failed", "dead_letter"] }).default("pending").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  lastError: text("last_error"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+}, (table) => [index("studio_outbox_pending_idx").on(table.status, table.createdAt)]);
+
 export const schema = {
   user,
   session,
@@ -231,4 +242,5 @@ export const schema = {
   operatorArtifacts,
   credentialGrants,
   validationRuns,
+  studioOutbox,
 };

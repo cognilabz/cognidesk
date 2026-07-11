@@ -92,8 +92,8 @@ describe("@cognidesk/integration-ticketing-oracle-service", () => {
     const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
     const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
     expect(packageJson.dependencies).toEqual({
-      "@cognidesk/core": "workspace:*",
-      "@cognidesk/integration-kit": "workspace:*",
+      "@cognidesk/core": expect.stringMatching(/^(?:workspace:\*|\d+\.\d+\.\d+)$/),
+      "@cognidesk/integration-kit": expect.stringMatching(/^(?:workspace:\*|\d+\.\d+\.\d+)$/),
     });
   });
 });

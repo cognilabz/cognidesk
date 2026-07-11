@@ -33,6 +33,7 @@ import {
   shouldApplyOperatorEvent,
 } from "./event-routing";
 import { useOperatorViewLayout } from "./layout";
+import { useOperatorSocket } from "./use-operator-socket";
 import {
   createOperatorSession,
   deleteOperatorSession,
@@ -48,7 +49,6 @@ export type OperatorViewProps = {
 };
 
 export function useOperatorController(props: OperatorViewProps) {
-  const socketRef = useRef<WebSocket | null>(null);
   const assistantDraftRef = useRef("");
   const assistantMessageIdRef = useRef<string | null>(null);
   const operatorSessionIdRef = useRef<string | null>(null);
@@ -71,6 +71,16 @@ export function useOperatorController(props: OperatorViewProps) {
   const [artifacts, setArtifacts] = useState<Record<string, unknown>[]>([]);
   const [diffFiles, setDiffFiles] = useState<Array<{ path: string; status: string }>>([]);
   const [isWorking, setIsWorking] = useState(false);
+  const { connect: ensureOperatorSocket } = useOperatorSocket<OperatorEvent>({
+    parseEvent: parseOperatorEvent,
+    onEvent: handleOperatorEvent,
+    onUnexpectedClose: () => {
+      if (!activeTurnSessionIdRef.current) return;
+      activeTurnSessionIdRef.current = null;
+      setIsWorking(false);
+      pushOperatorEvent({ kind: "error", title: "Operator socket closed", status: "error" });
+    },
+  });
 
   const {
     checkDashboardFromChat: checkDashboard,
@@ -280,27 +290,6 @@ export function useOperatorController(props: OperatorViewProps) {
         status: "error",
       });
     }
-  }
-
-  function ensureOperatorSocket() {
-    if (socketRef.current?.readyState === WebSocket.OPEN) return Promise.resolve(socketRef.current);
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const socket = new WebSocket(`${protocol}://${window.location.host}/api/studio/operator/ws`);
-    socketRef.current = socket;
-    socket.onmessage = async (event) => {
-      const raw = typeof event.data === "string" ? event.data : await event.data.text();
-      handleOperatorEvent(JSON.parse(raw) as OperatorEvent);
-    };
-    socket.onclose = () => {
-      if (isWorking) {
-        setIsWorking(false);
-        pushOperatorEvent({ kind: "error", title: "Operator socket closed", status: "error" });
-      }
-    };
-    return new Promise<WebSocket>((resolve, reject) => {
-      socket.onopen = () => resolve(socket);
-      socket.onerror = () => reject(new Error("Operator socket failed"));
-    });
   }
 
   function handleOperatorEvent(event: OperatorEvent) {
@@ -538,4 +527,11 @@ function createClientId() {
     ? `${randomValues[0]?.toString(36) ?? "0"}${randomValues[1]?.toString(36) ?? "0"}`
     : Math.random().toString(36).slice(2);
   return `operator-${Date.now().toString(36)}-${entropy}`;
+}
+
+function parseOperatorEvent(value: unknown): OperatorEvent {
+  if (!value || typeof value !== "object" || !("type" in value) || typeof value.type !== "string") {
+    throw new Error("Invalid Operator event");
+  }
+  return value as OperatorEvent;
 }

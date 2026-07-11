@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./channel-event-inputs.js";
 export * from "./storage.js";
 export * from "./runtime.js";
 export * from "./privacy.js";

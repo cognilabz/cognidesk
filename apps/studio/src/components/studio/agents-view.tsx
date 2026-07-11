@@ -26,6 +26,7 @@ import {
 } from "./data";
 import { formatDateTime } from "./format";
 import { DataTable, EmptyState, PageHeader, Panel, PanelHeader } from "./ui";
+import { ConfigurationSection } from "./agents/configuration-section";
 
 type AgentSection = "overview" | "instructions" | "configuration" | "journeys" | "tools" | "knowledge" | "widgets";
 
@@ -166,121 +167,6 @@ export function AgentsView(props: {
         <div className="max-w-full overflow-hidden p-8">{sectionContent}</div>
       </section>
     </section>
-  );
-}
-
-function ConfigurationSection(props: {
-  configuration: StudioConfigurationSurface | null;
-  error?: string | null;
-}) {
-  if (!props.configuration) {
-    return (
-      <EmptyState
-        title="Configuration surface"
-        text={props.error ?? "No configuration surface returned by the Studio Adapter."}
-      />
-    );
-  }
-  const { configuration } = props;
-  return (
-    <div className="grid min-w-0 gap-4">
-      <Panel>
-        <PanelHeader
-          title="Channel sets"
-          detail={`Captured ${formatDateTime(configuration.capturedAt)}`}
-        />
-        <DataTable
-          columns={["Set", "State", "Channel IDs", "Channel kinds", "Conversation continuity", "Metadata"]}
-          rows={channelSetRows(configuration)}
-          emptyText="No channel sets returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader
-          title="Channels"
-        />
-        <DataTable
-          columns={["ID", "Channel", "Audience", "State", "Sets", "Providers", "Capabilities", "Policies", "Metadata"]}
-          rows={channelConfigurationRows(configuration)}
-          emptyText="No channel configuration returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Flow activation by channel" />
-        <DataTable
-          columns={["Channel", "Journey", "State", "Policies", "Providers", "Reason", "Metadata"]}
-          rows={channelFlowRows(configuration)}
-          emptyText="No per-channel flow activation returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Outbound and handoff policy" />
-        <DataTable
-          columns={["Channel", "Policy", "State", "Providers / destinations", "Gate", "Policy IDs", "Metadata"]}
-          rows={channelHandoffRows(configuration)}
-          emptyText="No outbound or handoff policy returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="SDK policy details" />
-        <DataTable
-          columns={["Channel", "Policy", "Owner", "Fields"]}
-          rows={channelPolicyRows(configuration)}
-          emptyText="No SDK policy details returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Channel behavior" />
-        <DataTable
-          columns={["Channel", "Tone", "Max words", "Max chars", "Markdown", "Widgets", "Draft first", "Other policy"]}
-          rows={channelBehaviorRows(configuration)}
-          emptyText="No channel behavior policy returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader
-          title="Integration readiness"
-          detail="Catalog coverage, target setup, credentials, and blockers."
-        />
-        <DataTable
-          columns={["Integration", "ID", "Category", "Catalog", "Target", "Readiness", "Status", "Credentials", "Blockers"]}
-          rows={integrationLifecycleRows(configuration)}
-          emptyText="No integration readiness metadata returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Provider packages" />
-        <DataTable
-          columns={["Provider", "Package", "Category", "Trust", "Coverage", "Directions", "Audience", "Capabilities", "Credentials", "Privacy", "Limitations", "Maintainers", "Metadata"]}
-          rows={providerPackageRows(configuration)}
-          emptyText="No provider packages returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Capability availability" />
-        <DataTable
-          columns={["Provider", "Capability", "Status", "Enabled for", "Blockers", "Metadata"]}
-          rows={capabilityAvailabilityRows(configuration)}
-          emptyText="No capability availability returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Provider readiness" />
-        <DataTable
-          columns={["Provider", "Status", "Live", "Sandbox", "Source", "Checked", "Blockers", "Actions", "Metadata"]}
-          rows={providerReadinessRows(configuration)}
-          emptyText="No provider readiness returned."
-        />
-      </Panel>
-      <Panel>
-        <PanelHeader title="Credential status" />
-        <DataTable
-          columns={["Provider", "Requirement", "State", "Scopes", "Expires", "Message"]}
-          rows={providerCredentialRows(configuration)}
-          emptyText="No credential status returned."
-        />
-      </Panel>
-    </div>
   );
 }
 

@@ -8,10 +8,20 @@ import {
   integrationCatalog,
   listIntegrationCatalogEntries,
 } from "../src/index.js";
+import {
+  lightweightIntegrationCatalog,
+} from "../src/lightweight.js";
+import type { IntegrationCatalogProviderId } from "../src/catalog.js";
 
 const packageRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 describe("integration catalog", () => {
+  it("offers a lightweight metadata-only catalog entrypoint", () => {
+    expect(lightweightIntegrationCatalog).toHaveLength(integrationCatalog.length);
+    expect(Object.keys(lightweightIntegrationCatalog[0] ?? {}).sort()).toEqual([
+      "category", "id", "importPath", "manifestExport", "name", "packageName", "provider", "trustLevel",
+    ]);
+  });
   it("lists metadata-only catalog entries with normalized coverage and readiness fields", () => {
     expect(integrationCatalog.length).toBeGreaterThan(0);
     expect(integrationCatalog.every((entry) => entry.packageName && entry.implementation.sdkPackage)).toBe(true);
@@ -146,6 +156,11 @@ describe("integration catalog", () => {
     expect(joined).not.toMatch(/from\s+["']openai/);
   });
 });
+
+// Compile-time regression: generated IDs must remain literals rather than widening to string.
+type IsWideString<T> = string extends T ? true : false;
+const catalogIdMustRemainLiteral: IsWideString<IntegrationCatalogProviderId> = false;
+void catalogIdMustRemainLiteral;
 
 async function readPossiblyGlobbed(file: string): Promise<string> {
   if (!file.includes("*")) return readFile(path.join(packageRoot, file), "utf8").catch(() => "");

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { CompiledAgent } from "../definition.js";
 import type { ConversationRecord, RuntimeEventInput } from "../storage.js";
 import {
@@ -21,6 +20,7 @@ import { defineChannelContext } from "../types.js";
 import { evaluateToolPolicyUse, policyBlockForEvent } from "./policy-enforcement.js";
 import { redactTelemetryAttributes } from "./privacy.js";
 import { executeToolWithRetry } from "./state-runners/retry.js";
+import { createRuntimeId } from "./id.js";
 import type {
   PendingSupportAction,
   ResolvePendingSupportActionInput,
@@ -80,7 +80,7 @@ export async function requestToolApproval(args: {
   stateId?: string;
 }): Promise<ApprovalRequestedEvent> {
   const policy = args.tool.policy;
-  const approvalId = randomUUID();
+  const approvalId = createRuntimeId();
   const channel = args.channel ? defineChannelContext(args.channel) : undefined;
   return args.emit({
     conversationId: args.conversation.id,

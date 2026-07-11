@@ -242,6 +242,7 @@ describe("integration kit contracts", () => {
       providerPackageId: "ecommerce.acme",
       operationAlias: "ecommerce.order.read",
     });
+    expect(integrationErrorToJSON(normalized)).not.toHaveProperty("cause");
 
     expect(verifiedWebhook({ providerPackageId: "ecommerce.acme", eventId: "evt_1" })).toMatchObject({
       status: "verified",
@@ -298,6 +299,8 @@ describe("integration kit contracts", () => {
       name: string;
       exports: Record<string, unknown>;
       dependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
     };
 
     expect(packageJson).toMatchObject({
@@ -307,10 +310,11 @@ describe("integration kit contracts", () => {
         "./category-profiles": expect.any(Object),
         "./testing": expect.any(Object),
       },
-      dependencies: {
-        "@cognidesk/core": "workspace:*",
-      },
     });
+    expect(packageJson.dependencies?.["@cognidesk/core"]).toMatch(/^(?:workspace:\*|\d+\.\d+\.\d+)$/);
+    expect(packageJson.dependencies).not.toHaveProperty("@cognidesk/voice-websocket");
+    expect(packageJson.peerDependencies?.["@cognidesk/voice-websocket"]).toMatch(/^(?:workspace:\*|\d+\.\d+\.\d+)$/);
+    expect(packageJson.peerDependenciesMeta?.["@cognidesk/voice-websocket"]?.optional).toBe(true);
 
     const externalImports = new Set<string>();
     for (const file of sourceFiles(join(packageRoot, "src"))) {
@@ -323,6 +327,9 @@ describe("integration kit contracts", () => {
       }
     }
     expect([...externalImports].sort()).toEqual(["@cognidesk/core", "@cognidesk/voice-websocket"]);
+    expect(readFileSync(join(packageRoot, "src/speech.ts"), "utf8")).toMatch(
+      /import type \{[\s\S]*\} from "@cognidesk\/voice-websocket";/,
+    );
   });
 });
 

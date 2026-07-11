@@ -125,6 +125,7 @@ async function main() {
   await checkNoDirectHttpSupportSlice(splitProviderPackages);
   await checkFullProviderApiClaimsUseAdapterVerification(splitProviderPackages);
   await checkProviderCoverageArtifactReferences(splitProviderPackages);
+  await checkNoProviderRequestCompatibilityCasts(splitProviderPackages);
 
   if (warnings.length > 0) {
     console.log("Integration package architecture warnings:");
@@ -150,7 +151,21 @@ async function main() {
   console.log("  provider packages do not use retired direct-http support slices");
   console.log("  full-provider-api claims require adapter verification, not raw SDK breadth");
   console.log("  provider coverage artifact references resolve under docs/provider-coverage");
+  console.log("  provider HTTP clients use the shared request contract without compatibility casts");
   console.log("  provider package names use @cognidesk/integration-{category}-{provider}");
+}
+
+async function checkNoProviderRequestCompatibilityCasts(packages) {
+  for (const pkg of packages) {
+    const srcDir = path.join(pkg.dir, "src");
+    if (!existsSync(srcDir)) continue;
+    for (const file of (await walk(srcDir)).filter((candidate) => candidate.endsWith(".ts"))) {
+      const source = await readFile(file, "utf8");
+      if (/ProviderJsonRequestWithControls|as Parameters<typeof providerJsonRequest>\[0\]/.test(source)) {
+        failures.push(`${path.relative(repoRoot, file)} wraps providerJsonRequest in a compatibility cast; use its public input contract directly`);
+      }
+    }
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

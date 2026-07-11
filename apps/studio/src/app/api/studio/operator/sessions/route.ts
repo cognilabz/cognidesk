@@ -7,10 +7,10 @@ import { createOperatorSession, listOperatorSessions } from "@/server/operator-s
 export const runtime = "nodejs";
 
 const CreateSessionSchema = z.object({
-  title: z.string().optional(),
-  targetId: z.string().optional(),
-  modelId: z.string().optional(),
-});
+  title: z.string().trim().min(1).max(120).optional(),
+  targetId: z.string().trim().min(1).max(128).optional(),
+  modelId: z.string().trim().min(1).max(128).optional(),
+}).strict();
 
 export async function GET() {
   try {

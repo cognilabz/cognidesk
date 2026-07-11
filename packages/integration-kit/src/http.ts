@@ -1,3 +1,5 @@
+import { IntegrationError, type IntegrationErrorCode } from "./errors.js";
+
 export type ProviderHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type ProviderQueryValue =
@@ -33,9 +35,38 @@ export interface ProviderJsonRetryOptions {
   statusCodes?: readonly number[] | undefined;
   baseDelayMs?: number | undefined;
   maxDelayMs?: number | undefined;
+  /**
+   * Retry mutating requests even when they do not carry an idempotency key.
+   * Enable only when the provider guarantees that repeating the operation is safe.
+   */
+  retryUnsafeMethods?: boolean | undefined;
+}
+
+export class ProviderHttpError extends IntegrationError {
+  readonly name = "ProviderHttpError";
+  readonly status: number;
+  readonly statusText: string;
+  readonly payload: unknown;
+
+  constructor(providerName: string, response: Response, payload: unknown) {
+    const code = providerHttpErrorCode(response.status);
+    super(code, `${providerName} request failed with ${response.status}.`, {
+      provider: providerName,
+      statusCode: response.status,
+      retryable: DEFAULT_RETRYABLE_STATUS_CODES.some((status) => status === response.status),
+      details: {
+        statusText: response.statusText,
+        ...(requestId(response) ? { requestId: requestId(response) } : {}),
+      },
+    });
+    this.status = response.status;
+    this.statusText = response.statusText;
+    this.payload = payload;
+  }
 }
 
 const DEFAULT_RETRY_ATTEMPTS = 3;
+const DEFAULT_RETRYABLE_STATUS_CODES = [408, 409, 425, 429, 500, 502, 503, 504] as const;
 const RETRYABLE_NETWORK_ERROR_CODES = new Set([
   "ECONNRESET",
   "ECONNREFUSED",
@@ -118,13 +149,7 @@ async function parseProviderJsonResponse<T>(response: Response, providerName: st
   const text = await response.text();
   const payload = text ? parseJson(text, providerName) : {};
   if (!response.ok) {
-    const error = new Error(`${providerName} request failed with ${response.status}.`);
-    Object.assign(error, {
-      status: response.status,
-      statusText: response.statusText,
-      payload,
-    });
-    throw error;
+    throw new ProviderHttpError(providerName, response, payload);
   }
   return payload as T;
 }
@@ -164,15 +189,45 @@ function shouldRetryProviderJsonRequest(
 ): boolean {
   if (attempt >= attempts - 1) return false;
   if (input.signal?.aborted) return false;
+  if (!isProviderRequestRetrySafe(input)) return false;
 
-  const status = typeof error === "object" && error !== null && "status" in error
-    ? Number((error as { status?: unknown }).status)
+  const status = typeof error === "object" && error !== null && ("status" in error || "statusCode" in error)
+    ? Number((error as { status?: unknown; statusCode?: unknown }).status ?? (error as { statusCode?: unknown }).statusCode)
     : undefined;
   if (status === undefined || Number.isNaN(status)) return isRetryableStatuslessError(error);
 
   const retry = typeof input.retry === "object" ? input.retry : undefined;
-  const statusCodes = retry?.statusCodes ?? [408, 409, 425, 429, 500, 502, 503, 504];
+  const statusCodes = retry?.statusCodes ?? DEFAULT_RETRYABLE_STATUS_CODES;
   return statusCodes.includes(status);
+}
+
+function providerHttpErrorCode(status: number): IntegrationErrorCode {
+  if (status === 401) return "provider-auth";
+  if (status === 403) return "provider-permission";
+  if (status === 408 || status === 504) return "provider-timeout";
+  if (status === 429) return "provider-rate-limited";
+  if (status >= 500) return "provider-unavailable";
+  return "provider-validation";
+}
+
+function requestId(response: Response): string | undefined {
+  return response.headers.get("request-id")
+    ?? response.headers.get("x-request-id")
+    ?? response.headers.get("x-correlation-id")
+    ?? undefined;
+}
+
+function isProviderRequestRetrySafe(input: ProviderJsonRequestInput): boolean {
+  if ((input.method ?? "GET") === "GET") return true;
+  if (hasProviderIdempotencyKey(input)) return true;
+  return typeof input.retry === "object" && input.retry.retryUnsafeMethods === true;
+}
+
+function hasProviderIdempotencyKey(input: ProviderJsonRequestInput): boolean {
+  if (input.idempotencyKey?.trim()) return true;
+  return Object.entries(input.headers ?? {}).some(([name, value]) =>
+    name.toLowerCase() === "idempotency-key" && Boolean(value?.trim())
+  );
 }
 
 function retryDelayMs(retry: ProviderJsonRequestInput["retry"], attempt: number): number {

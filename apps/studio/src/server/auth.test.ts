@@ -86,6 +86,60 @@ describe("studio auth bootstrap", () => {
   });
 });
 
+describe("studio bearer authentication", () => {
+  it("rejects a valid session while its user is banned", async () => {
+    const { auth, db, schema } = await loadStudioAuth();
+    await insertBearerSession(db, schema, {
+      token: "banned-session",
+      banned: true,
+      banExpires: null,
+    });
+
+    const headers = new Headers({ authorization: "Bearer banned-session" });
+    await expect(auth.getStudioSession(headers)).resolves.toBeNull();
+  });
+
+  it("accepts a valid session after a temporary ban expires", async () => {
+    const { auth, db, schema } = await loadStudioAuth();
+    await insertBearerSession(db, schema, {
+      token: "expired-ban-session",
+      banned: true,
+      banExpires: new Date(Date.now() - 1_000),
+    });
+
+    const headers = new Headers({ authorization: "Bearer expired-ban-session" });
+    await expect(auth.getStudioSession(headers)).resolves.toMatchObject({
+      user: { email: "bearer@example.test" },
+      session: { token: "expired-ban-session" },
+    });
+  });
+});
+
+async function insertBearerSession(
+  db: Awaited<ReturnType<typeof loadStudioAuth>>["db"],
+  schema: Awaited<ReturnType<typeof loadStudioAuth>>["schema"],
+  input: { token: string; banned: boolean; banExpires: Date | null },
+) {
+  const now = new Date();
+  await db.insert(schema.user).values({
+    id: "bearer-user",
+    name: "Bearer User",
+    email: "bearer@example.test",
+    banned: input.banned,
+    banExpires: input.banExpires,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(schema.session).values({
+    id: "bearer-session",
+    token: input.token,
+    userId: "bearer-user",
+    expiresAt: new Date(Date.now() + 60_000),
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 async function loadStudioAuth(env: Record<string, string> = {}) {
   const tempDir = mkdtempSync(join(tmpdir(), "cognidesk-studio-auth-"));
   tempDirs.push(tempDir);

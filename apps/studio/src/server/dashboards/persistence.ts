@@ -8,10 +8,11 @@ import {
   type StudioDashboardDataset,
   type StudioDashboardSpec,
 } from "@cognidesk/studio-contracts";
-import { deleteArtifact, getArtifactText, putArtifact } from "@/server/artifacts";
+import { getArtifactText } from "@/server/artifacts";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db/client";
-import { dashboardArtifacts, dashboardArtifactVersions } from "@/server/db/schema";
+import { dashboardArtifacts, dashboardArtifactVersions, studioOutbox } from "@/server/db/schema";
+import { drainStudioOutbox } from "@/server/outbox";
 import { currentTarget } from "@/server/target";
 import { ensureDashboardCode } from "./code";
 import { normalizeDashboardDataset, parseStoredDatasets } from "./datasets";
@@ -155,23 +156,30 @@ export async function saveDashboardDraft(input: {
     ...(input.description ? { description: input.description } : {}),
   });
   const artifactKey = `${target.dashboards.artifactPrefix}/${dashboardId}/v${version}/dashboard.tsx`;
-  await putArtifact({
-    key: artifactKey,
-    body: code,
-    contentType: "text/typescript",
-  });
+  const outboxRow = {
+    id: randomUUID(), kind: "artifact.put" as const,
+    payloadJson: JSON.stringify({ key: artifactKey, body: code, contentType: "text/typescript" }),
+    status: "pending" as const, attempts: 0, lastError: null, createdAt: now, updatedAt: now,
+  };
 
   if (existing) {
-    await db.update(dashboardArtifacts).set({
+    const [result] = await db.batch([db.update(dashboardArtifacts).set({
       title: input.title,
       description: input.description ?? null,
       slug,
       currentVersion: version,
       status: "draft",
       updatedAt: now,
-    }).where(eq(dashboardArtifacts.id, dashboardId));
+    }).where(and(eq(dashboardArtifacts.id, dashboardId), eq(dashboardArtifacts.currentVersion, existing.version))),
+    db.insert(dashboardArtifactVersions).values({
+      id: randomUUID(), dashboardId, version, artifactKey,
+      rendererJson: JSON.stringify({ kind: "react-component", entry: "Dashboard", spec }),
+      datasetsJson: JSON.stringify(datasets), fallbackJson: JSON.stringify(input.fallback ?? {}),
+      createdByUserId: input.userId, createdAt: now,
+    }), db.insert(studioOutbox).values(outboxRow)]);
+    if (result.rowsAffected !== 1) throw new Error("Dashboard was modified concurrently; reload and retry.");
   } else {
-    await db.insert(dashboardArtifacts).values({
+    await db.batch([db.insert(dashboardArtifacts).values({
       id: dashboardId,
       targetId,
       ownerUserId: input.userId,
@@ -182,20 +190,14 @@ export async function saveDashboardDraft(input: {
       currentVersion: version,
       createdAt: now,
       updatedAt: now,
-    });
+    }), db.insert(dashboardArtifactVersions).values({
+      id: randomUUID(), dashboardId, version, artifactKey,
+      rendererJson: JSON.stringify({ kind: "react-component", entry: "Dashboard", spec }),
+      datasetsJson: JSON.stringify(datasets), fallbackJson: JSON.stringify(input.fallback ?? {}),
+      createdByUserId: input.userId, createdAt: now,
+    }), db.insert(studioOutbox).values(outboxRow)]);
   }
-
-  await db.insert(dashboardArtifactVersions).values({
-    id: randomUUID(),
-    dashboardId,
-    version,
-    artifactKey,
-    rendererJson: JSON.stringify({ kind: "react-component", entry: "Dashboard", spec }),
-    datasetsJson: JSON.stringify(datasets),
-    fallbackJson: JSON.stringify(input.fallback ?? {}),
-    createdByUserId: input.userId,
-    createdAt: now,
-  });
+  await drainStudioOutbox();
   await audit({
     userId: input.userId,
     targetId,
@@ -238,21 +240,28 @@ export async function deleteDashboard(input: {
   if (!artifact) return null;
   const versions = await db.select().from(dashboardArtifactVersions)
     .where(eq(dashboardArtifactVersions.dashboardId, input.dashboardId));
-  await Promise.all([
-    Promise.all(
-      versions.map((version) =>
-        deleteArtifact({ key: version.artifactKey }).catch(() => undefined)
-      )
-    ),
-    db.delete(dashboardArtifacts).where(eq(dashboardArtifacts.id, input.dashboardId)),
-    audit({
+  const now = new Date();
+  const deletionRows = versions.map((version) => ({
+    id: randomUUID(), kind: "artifact.delete" as const,
+    payloadJson: JSON.stringify({ key: version.artifactKey }), status: "pending" as const,
+    attempts: 0, lastError: null, createdAt: now, updatedAt: now,
+  }));
+  if (deletionRows.length) {
+    await db.batch([
+      db.insert(studioOutbox).values(deletionRows),
+      db.delete(dashboardArtifacts).where(eq(dashboardArtifacts.id, input.dashboardId)),
+    ]);
+  } else {
+    await db.delete(dashboardArtifacts).where(eq(dashboardArtifacts.id, input.dashboardId));
+  }
+  await audit({
       userId: input.userId,
       targetId: artifact.targetId,
       action: "dashboard.deleted",
       subjectType: "dashboard",
       subjectId: input.dashboardId,
       metadata: { version: artifact.version, artifactKeys: versions.map((version) => version.artifactKey) },
-    }),
-  ]);
+  });
+  await drainStudioOutbox();
   return artifact;
 }
