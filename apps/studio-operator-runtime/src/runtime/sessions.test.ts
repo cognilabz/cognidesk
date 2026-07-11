@@ -6,7 +6,7 @@ import type { OperatorSession, StudioClaims } from "./types.js";
 
 vi.mock("./sandbox.js", () => {
   return {
-    buildBaseInstructions: vi.fn((targetId: string, sessionToken?: string) => `${targetId}:${sessionToken ?? ""}`),
+    buildBaseInstructions: vi.fn((targetId: string, apiGrant?: string) => `${targetId}:${apiGrant ?? ""}`),
     modelForCodex: vi.fn((modelId?: string) => modelId === "codex-default" ? undefined : modelId),
     prepareSandbox: vi.fn(async (sessionId: string) => `/tmp/cognidesk-test/${sessionId}`),
   };
@@ -23,6 +23,7 @@ describe("operator runtime session authorization", () => {
     vi.spyOn(codex, "startThread").mockResolvedValue({ thread: { id: "new-thread" }, model: "codex-default" });
     vi.spyOn(codex, "startTurn").mockResolvedValue({ turn: { id: "next-turn" } });
     vi.spyOn(codex, "interruptTurn").mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ session: { targetId: "target-1", userId: "owner" } }), { status: 200 })));
   });
 
   afterEach(() => {
@@ -109,7 +110,7 @@ describe("operator runtime session authorization", () => {
     }));
   });
 
-  it("lets the owning user reuse an existing session id when starting a session", async () => {
+  it("resumes an existing session idempotently without orphaning its thread", async () => {
     sessions.set(sessionId, session({ userId: "owner", threadId: "old-thread" }));
     threadToSession.set("old-thread", sessionId);
 
@@ -120,19 +121,15 @@ describe("operator runtime session authorization", () => {
       modelId: "gpt-5",
     }));
 
-    expect(prepareSandbox).toHaveBeenCalledWith(sessionId);
-    expect(codex.startThread).toHaveBeenCalledWith(expect.objectContaining({
-      cwd: `/tmp/cognidesk-test/${sessionId}`,
-      model: "gpt-5",
-    }));
+    expect(prepareSandbox).not.toHaveBeenCalled();
+    expect(codex.startThread).not.toHaveBeenCalled();
     expect(sessions.get(sessionId)).toEqual(expect.objectContaining({
       sessionId,
-      targetId: "target-2",
+      targetId: "target-1",
       userId: "owner",
-      threadId: "new-thread",
-      modelId: "gpt-5",
+      threadId: "old-thread",
     }));
-    expect(threadToSession.get("new-thread")).toBe(sessionId);
+    expect(threadToSession.get("old-thread")).toBe(sessionId);
   });
 
   it("blocks a non-owner from overwriting an existing session id", async () => {
@@ -154,7 +151,7 @@ describe("operator runtime session authorization", () => {
     expect(threadToSession.get("old-thread")).toBe(sessionId);
   });
 
-  it("lets a caller with admin scope overwrite another user's existing session id", async () => {
+  it("lets an admin attach to but not overwrite another user's existing session", async () => {
     sessions.set(sessionId, session({ userId: "owner", threadId: "old-thread" }));
 
     await handleClientMessage(socket, claims({
@@ -166,13 +163,12 @@ describe("operator runtime session authorization", () => {
       targetId: "target-2",
     }));
 
-    expect(codex.startThread).toHaveBeenCalled();
+    expect(codex.startThread).not.toHaveBeenCalled();
     expect(sessions.get(sessionId)).toEqual(expect.objectContaining({
-      targetId: "target-2",
-      userId: "scoped",
-      threadId: "new-thread",
+      targetId: "target-1",
+      userId: "owner",
+      threadId: "old-thread",
     }));
-    expect(threadToSession.get("new-thread")).toBe(sessionId);
   });
 
   it("rejects path-like session ids before preparing a sandbox", async () => {
@@ -197,6 +193,7 @@ function claims(overrides: Partial<StudioClaims> = {}): StudioClaims {
   return {
     userId: "owner",
     role: "operator",
+    apiGrant: "test-runtime-grant",
     ...overrides,
   };
 }

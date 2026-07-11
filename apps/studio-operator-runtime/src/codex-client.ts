@@ -13,6 +13,7 @@ export interface CodexNotification {
   method: string;
   params: Record<string, unknown>;
 }
+export interface CodexServerRequest { id: number | string; method: string; params: Record<string, unknown> }
 
 export type CodexReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
@@ -22,6 +23,7 @@ export class CodexAppServerClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
   private notificationHandlers = new Set<(notification: CodexNotification) => void>();
+  private serverRequestHandlers = new Set<(request: CodexServerRequest) => void>();
   private port = 0;
   private initialized = false;
   private starting: Promise<void> | null = null;
@@ -68,6 +70,17 @@ export class CodexAppServerClient {
     return () => this.notificationHandlers.delete(handler);
   }
 
+  onServerRequest(handler: (request: CodexServerRequest) => void) {
+    this.serverRequestHandlers.add(handler);
+    return () => this.serverRequestHandlers.delete(handler);
+  }
+
+  resolveServerRequest(id: number | string, result: unknown) {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("Codex app-server socket is not open");
+    socket.send(JSON.stringify({ id, result }));
+  }
+
   async startThread(input: {
     cwd: string;
     model?: string;
@@ -76,13 +89,20 @@ export class CodexAppServerClient {
     const result = await this.request("thread/start", {
       cwd: input.cwd,
       model: input.model === "default" ? null : input.model,
-      sandbox: "danger-full-access",
-      approvalPolicy: "never",
+      // The operator may modify only its per-session clone. Host filesystem and
+      // arbitrary network access must not be part of the default trust boundary.
+      sandbox: "workspace-write",
+      approvalPolicy: "on-request",
       approvalsReviewer: "user",
       baseInstructions: input.baseInstructions,
       ephemeral: false,
     });
     return result as { thread: { id: string }; model: string };
+  }
+
+  async resumeThread(threadId: string) {
+    const result = await this.request("thread/resume", { threadId });
+    return result as { thread: { id: string } };
   }
 
   async startTurn(input: {
@@ -158,12 +178,16 @@ export class CodexAppServerClient {
 
   private handleMessage(raw: string) {
     const message = JSON.parse(raw) as {
-      id?: number;
+      id?: number | string;
       result?: unknown;
       error?: { message?: string };
       method?: string;
       params?: Record<string, unknown>;
     };
+    if (message.id !== undefined && message.method) {
+      for (const handler of this.serverRequestHandlers) handler({ id: message.id, method: message.method, params: message.params ?? {} });
+      return;
+    }
     if (typeof message.id === "number") {
       const pending = this.pending.get(message.id);
       if (!pending) return;

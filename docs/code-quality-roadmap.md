@@ -14,20 +14,20 @@ For a mutation, a network failure after the provider accepted the request can
 therefore repeat a ticket, message, handoff, or other side effect. Retry policy
 belongs in the shared transport rather than in dozens of individual adapters.
 
-The first implementation phase changes the default centrally: safe methods may
+The implementation changes the default centrally: safe methods may
 retry, while unsafe methods require an idempotency key or an explicit opt-in.
-Regression tests cover all three cases. A follow-up should normalize transport
-failures into `IntegrationError` so status, retryability, request IDs, and safe
-serialization are consistent for direct clients and integration runners.
+Regression tests cover all three cases. Transport failures are normalized into
+`ProviderHttpError` so status, retryability, request IDs, and safe serialization
+are consistent for direct clients and integration runners.
 
 ### 2. Restore the Studio/operator trust boundary
 
-The Studio operator currently forwards a reusable browser session token in
-model-visible instructions and runs a persistent Codex thread with unrestricted
-filesystem access, network access, and no approvals. Moving the same credential
-to an environment variable or file would not fix the boundary.
+The former Studio operator forwarded a reusable browser session token in
+model-visible instructions and ran a persistent Codex thread with unrestricted
+filesystem access and no approvals. Moving the same credential to an environment
+variable or file would not have fixed the boundary.
 
-The target architecture is a Studio-owned operator orchestrator:
+The implemented architecture is a Studio-owned operator orchestrator:
 
 1. Studio creates and persists an operator session before starting the runtime.
 2. It issues a short-lived, audience-bound grant containing the user, session,
@@ -39,21 +39,20 @@ The target architecture is a Studio-owned operator orchestrator:
 5. Thread IDs and state transitions are persisted so start, reconnect, restart,
    interrupt, and termination are idempotent.
 
-As an immediate defense-in-depth fix, bearer fallback authentication now applies
-the account ban state instead of accepting every unexpired session row.
+Bearer fallback authentication also applies the account ban state instead of
+accepting every unexpired session row.
 
 ### 3. Make persistence atomic
 
-Dashboard saves currently span object upload, parent update, version insert, and
-audit insert without a transaction. Concurrent writers can select the same next
-version, and partial failures can leave orphaned objects or inconsistent parent
-state. Operator messages, artifacts, deletes, and first-admin setup contain
-similar multi-write invariants.
+Dashboard saves previously spanned object upload, parent update, version insert,
+and audit insert without a transaction. Concurrent writers could select the same
+next version, and partial failures could leave orphaned objects or inconsistent
+parent state.
 
-Introduce transaction-oriented repositories and optimistic compare-and-swap for
-versioned records. External object storage and audit delivery should use a
-transactional outbox with idempotent workers. Tests should inject a failure after
-each step and exercise concurrent writers.
+The implementation uses atomic database batches, optimistic compare-and-swap for
+versioned records, and a retrying transactional outbox for external artifact
+writes and deletes. Bootstrap creation is protected by a cross-process database
+sentinel with stale-lock recovery.
 
 ### 4. Establish typed frontend application services
 
@@ -63,11 +62,11 @@ polling can overlap and overwrite newer state; dashboard refreshes can reject
 without handling and race per-dataset state. Several API boundaries cast
 `unknown` payloads directly into view types.
 
-Create a shared, schema-validated Studio API client plus reusable abortable query,
-polling, async-action, and WebSocket lifecycle hooks. Migrate these flows before
-splitting the 800–1,500 line components into feature controllers, typed view-model
-modules, and presentational components. Add rendered integration tests for
-reconnect, polling failure, dashboard races, dialogs, and primary mutations.
+The implementation adds schema-validated boundaries plus reusable abortable
+polling, async-action, and WebSocket lifecycle hooks. Large screens are split
+into resource controllers, typed view-model modules, dialogs, tables, transcript,
+privacy, voice, and configuration features. Rendered tests cover polling failure,
+request cancellation, dashboard errors, dialogs, sockets, and mutation state.
 
 ### 5. Simplify package ownership and dependency direction
 
@@ -77,11 +76,13 @@ React and HTTP packages also contain byte-for-byte copies of channel-event input
 normalization. In addition, integration-kit depends on the concrete
 voice-websocket transport for speech contracts, reversing the desired direction.
 
-Choose one domain owner for category coverage and shared channel-event
-normalization, keeping compatibility re-exports during migration. Extract
-transport-neutral voice contracts into core or a leaf dependency so concrete
-transports depend inward. Add package-boundary checks to CI to prevent new cycles
-and duplicated public sources of truth.
+Core is now the canonical category-coverage owner with a compatibility overload
+in integration-kit. Channel-event request normalization now has one owner in
+core, with HTTP and React preserving their public APIs through compatibility
+re-exports. The kit no longer has a runtime dependency on the concrete
+voice-websocket transport; its optional type-only peer relationship is enforced.
+Architecture checks prevent the removed provider request wrappers and unsafe
+compatibility casts from returning.
 
 ### 6. Keep generated surfaces cheap and precise
 
@@ -91,15 +92,16 @@ literal tuple with `as const satisfies`, add a compile-time provider-ID test, an
 then split the catalog into a lightweight index with per-provider or per-category
 chunks. Keep generated artifacts isolated and reproducibility-checked in CI.
 
-## Delivery sequence
+## Delivered remediation
 
-- Phase 1: safe provider retries and bearer account enforcement (this change).
-- Phase 2: typed integration errors and schema-validated frontend service layer.
-- Phase 3: scoped operator grants, API broker, sandbox policy, and persisted
-  operator state machine.
-- Phase 4: transactional repositories, optimistic versioning, and outbox workers.
-- Phase 5: package-boundary consolidation, voice contract extraction, and catalog
-  chunking.
+- Safe provider retries, typed errors, and bearer account enforcement.
+- Scoped operator grants, workspace sandboxing, interactive approvals, persisted
+  thread recovery, WebSocket controls, and strict request/error boundaries.
+- Atomic persistence, optimistic versioning, bootstrap locking, and outbox workers.
+- Typed frontend services, feature decomposition, accessibility/performance fixes,
+  and rendered integration coverage.
+- Canonical package ownership, enforced dependency direction, literal catalog
+  IDs, and a lightweight catalog entrypoint.
 
 Each phase should land with compatibility tests and observable migration points;
 the security and consistency boundaries should not be replaced by file-only

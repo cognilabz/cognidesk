@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, Mic, MicOff, Pencil, Trash2, X } from "lucide-react";
 import type { RuntimeEvent } from "@cognidesk/core";
@@ -8,7 +8,6 @@ import {
   useVoice,
   type ChatStartAction,
   type CognideskClient,
-  type ListConversationsResult,
   type UseVoiceResult,
   type WidgetRendererProps,
 } from "@cognidesk/react";
@@ -21,6 +20,9 @@ import {
   parseFlightPrivacyConsent,
   type FlightPrivacyConsent,
 } from "./privacy";
+import { PrivacyConsentDialog } from "./privacy-consent-dialog";
+import { VoiceMeter } from "./voice-meter";
+import { useFlightResources, type ConversationSummary } from "./use-flight-resources";
 
 const agentId = "flight-service";
 const apiBaseUrl = import.meta.env.VITE_COGNIDESK_API_URL ?? "http://localhost:8787/api";
@@ -28,7 +30,6 @@ const flightDiscordHandoffStatusEvent = "custom.flight.discord_handoff_status";
 const flightEmailSwitchStatusEvent = "custom.flight.email_channel_switch_status";
 const conversationHistoryStorageKey = "cognidesk.flightDemo.conversationHistory.v1";
 
-type ConversationSummary = ListConversationsResult["conversations"][number];
 type SessionMode = "chat" | "voice";
 type ConversationHistoryPrefs = {
   titles: Record<string, string>;
@@ -44,10 +45,6 @@ type EmailSwitchStatus = {
   detail: string;
   state?: "sent" | "waiting" | "verified" | "failed";
 };
-type DiscordGatewayStatus = {
-  enabled?: boolean;
-  ready?: boolean;
-};
 
 function App() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() => {
@@ -55,13 +52,7 @@ function App() {
   });
   const [newSessionMode, setNewSessionMode] = useState<SessionMode | null>(null);
   const [flightPrivacyConsent, setFlightPrivacyConsent] = useState<FlightPrivacyConsent | null>(loadFlightPrivacyConsent);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [activeConversationEventState, setActiveConversationEventState] = useState<{
-    conversationId: string | null;
-    events: RuntimeEvent[];
-  }>({ conversationId: null, events: [] });
-  const [conversationError, setConversationError] = useState<string | null>(null);
-  const [discordGatewayStatus, setDiscordGatewayStatus] = useState<DiscordGatewayStatus | null>(null);
+  const [actionError, setConversationError] = useState<string | null>(null);
   const [chatStarting, setChatStarting] = useState(false);
   const [conversationHistory, setConversationHistory] = useState<ConversationHistoryPrefs>(loadConversationHistoryPrefs);
   const [editingConversationId, setEditingConversationId] = useState<string | null>(null);
@@ -80,15 +71,10 @@ function App() {
   }), []);
   const chatWidgets = useMemo(() => ({ confirmation: ConfirmationWidget }), []);
   const sessionPrivacy = useMemo(() => createFlightDemoPrivacySettings(flightPrivacyConsent ?? "no"), [flightPrivacyConsent]);
-  const refreshConversations = useCallback(async () => {
-    try {
-      const result = await client.listConversations({ agentId, limit: 50 });
-      setConversations(result.conversations);
-      setConversationError(null);
-    } catch (error) {
-      setConversationError(error instanceof Error ? error.message : "Failed to load conversations.");
-    }
-  }, [client]);
+  const { conversations: conversationQuery, discord: discordQuery, events: eventQuery } = useFlightResources({ activeConversationId, agentId, apiBaseUrl, client });
+  const conversations = conversationQuery.data ?? [];
+  const refreshConversations = conversationQuery.refresh;
+  const conversationError = actionError ?? conversationQuery.error;
   const deletedConversationIds = useMemo(() => new Set(conversationHistory.deletedIds), [conversationHistory.deletedIds]);
   const visibleConversations = useMemo(() => (
     conversations.filter((conversation) => conversation.lifecycle !== "closed" && !deletedConversationIds.has(conversation.id))
@@ -127,9 +113,7 @@ function App() {
   const activeConversation = useMemo(() => (
     activeConversationId ? visibleConversations.find((conversation) => conversation.id === activeConversationId) ?? null : null
   ), [activeConversationId, visibleConversations]);
-  const activeConversationEvents = activeConversationEventState.conversationId === activeConversationId
-    ? activeConversationEventState.events
-    : [];
+  const activeConversationEvents = activeConversationId ? eventQuery.data ?? [] : [];
   const sessionMode: SessionMode | null = activeConversationId
     ? conversationSessionMode(activeConversation) ?? newSessionMode ?? "chat"
     : newSessionMode;
@@ -138,8 +122,8 @@ function App() {
     : activeConversationId;
   const showSessionPicker = !activeConversationId && !newSessionMode;
   const discordConnection = useMemo(() => (
-    getDiscordConnectionStatus(activeConversation, activeConversationEvents, discordGatewayStatus?.ready === true)
-  ), [activeConversation, activeConversationEvents, discordGatewayStatus]);
+    getDiscordConnectionStatus(activeConversation, activeConversationEvents, discordQuery.data?.ready === true)
+  ), [activeConversation, activeConversationEvents, discordQuery.data]);
   const emailSwitchStatus = useMemo(() => (
     getEmailSwitchStatus(activeConversationEvents)
   ), [activeConversationEvents]);
@@ -162,64 +146,11 @@ function App() {
   }, [activeConversationId]);
 
   useEffect(() => {
-    void refreshConversations();
-    const interval = window.setInterval(() => {
-      void refreshConversations();
-    }, 2_500);
-    return () => window.clearInterval(interval);
-  }, [refreshConversations]);
-
-  useEffect(() => {
     if (!activeConversationId || !deletedConversationIds.has(activeConversationId)) return;
     if (voice.status === "connected") voice.stop();
     setActiveConversationId(null);
     setNewSessionMode(null);
   }, [activeConversationId, deletedConversationIds, voice]);
-
-  useEffect(() => {
-    if (!activeConversationId) {
-      setActiveConversationEventState({ conversationId: null, events: [] });
-      return undefined;
-    }
-    let active = true;
-    const loadEvents = async () => {
-      try {
-        const { events } = await client.listEvents(activeConversationId);
-        if (active) setActiveConversationEventState({ conversationId: activeConversationId, events });
-      } catch {
-        if (active) setActiveConversationEventState({ conversationId: activeConversationId, events: [] });
-      }
-    };
-    void loadEvents();
-    const interval = window.setInterval(() => {
-      void loadEvents();
-    }, 2_500);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [activeConversationId, client]);
-
-  useEffect(() => {
-    let active = true;
-    const loadDiscordStatus = async () => {
-      try {
-        const response = await fetch(`${apiBaseUrl}/demo/discord/status`);
-        const status = await response.json();
-        if (active) setDiscordGatewayStatus(parseDiscordGatewayStatus(status));
-      } catch {
-        if (active) setDiscordGatewayStatus(null);
-      }
-    };
-    void loadDiscordStatus();
-    const interval = window.setInterval(() => {
-      void loadDiscordStatus();
-    }, 2_500);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, []);
 
   const selectConversation = (conversationId: string | null) => {
     if (voice.status === "connected") voice.stop();
@@ -401,7 +332,7 @@ function App() {
               onCancelDelete={() => setPendingDeleteConversationId(null)}
             />
           ))}
-          {visibleConversations.length === 0 ? <span className="demo-empty">No conversations yet</span> : null}
+          {visibleConversations.length === 0 ? <li className="demo-empty">No conversations yet</li> : null}
         </ul>
         <div className="demo-sidebar-footer">
           <button
@@ -414,7 +345,7 @@ function App() {
             <strong>{formatFlightPrivacyConsent(flightPrivacyConsent)}</strong>
             <small>Change</small>
           </button>
-          {conversationError ? <span className="demo-sidebar-error">{conversationError}</span> : null}
+          {conversationError ? <span className="demo-sidebar-error" role="alert">{conversationError}</span> : null}
         </div>
       </aside>
       <section className={panelClassName}>
@@ -577,37 +508,6 @@ function SessionModePicker(props: {
   );
 }
 
-function PrivacyConsentDialog(props: {
-  onChoose: (consent: FlightPrivacyConsent) => void;
-}) {
-  return (
-    <div className="demo-consent-overlay">
-      <section
-        className="demo-consent-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="demo-consent-title"
-        aria-describedby="demo-consent-detail"
-      >
-        <span>GDPR</span>
-        <strong id="demo-consent-title">Consent for local demo traces?</strong>
-        <p id="demo-consent-detail">
-          Consent keeps full message content in this browser's local demo session.
-          No starts sessions with message content hidden and demo masks applied.
-        </p>
-        <div className="demo-consent-actions">
-          <button type="button" className="demo-consent-primary" onClick={() => props.onChoose("consent")}>
-            Consent
-          </button>
-          <button type="button" onClick={() => props.onChoose("no")}>
-            No
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
 function VoiceBar(props: {
   voice: UseVoiceResult;
   canChangeMode: boolean;
@@ -693,7 +593,6 @@ function VoiceInputPanel(props: { voice: UseVoiceResult; onStartVoice: () => voi
   const busy = props.voice.status === "requestingPermission" || props.voice.status === "connecting";
   const connected = props.voice.status === "connected";
   const canToggleMute = Boolean(props.voice.localStream);
-  const levels = useMicrophoneLevels(props.voice.localStream, connected && !props.voice.muted);
   const error = formatVoiceError(props.voice.error);
   const primaryLabel = connected
     ? props.voice.muted
@@ -735,74 +634,13 @@ function VoiceInputPanel(props: { voice: UseVoiceResult; onStartVoice: () => voi
           <Mic size={22} strokeWidth={2.2} aria-hidden="true" />
         )}
       </button>
-      <div className="demo-voice-meter" aria-hidden="true">
-        {levels.map((level, index) => (
-          <span
-            key={index}
-            style={{ "--voice-level": level.toFixed(3) } as CSSProperties}
-          />
-        ))}
-      </div>
+      <VoiceMeter active={connected && !props.voice.muted} stream={props.voice.localStream} />
       <div className="demo-voice-input-copy" role="status" aria-live="polite">
         <strong>{status}</strong>
         <span>{detail}</span>
       </div>
     </div>
   );
-}
-
-function useMicrophoneLevels(stream: MediaStream | null, active: boolean) {
-  const animationRef = useRef<number | null>(null);
-  const [levels, setLevels] = useState(() => idleVoiceLevels());
-
-  useEffect(() => {
-    if (!stream || !active) {
-      setLevels(idleVoiceLevels());
-      return undefined;
-    }
-    const AudioContextCtor = window.AudioContext;
-    const context = new AudioContextCtor();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.76;
-    const source = context.createMediaStreamSource(stream);
-    source.connect(analyser);
-    const data = new Uint8Array(analyser.frequencyBinCount);
-    let disposed = false;
-
-    const readLevel = () => {
-      analyser.getByteTimeDomainData(data);
-      let sum = 0;
-      for (const sample of data) {
-        const centered = (sample - 128) / 128;
-        sum += centered * centered;
-      }
-      const rms = Math.sqrt(sum / data.length);
-      const nextLevel = Math.min(1, Math.max(0.08, rms * 5.6));
-      setLevels((current) => current.map((value, index) => {
-        const wobble = 0.78 + ((index % 4) * 0.08);
-        return (value * 0.58) + (Math.min(1, nextLevel * wobble + 0.05) * 0.42);
-      }));
-      if (!disposed) animationRef.current = window.requestAnimationFrame(readLevel);
-    };
-
-    void context.resume().catch(() => undefined);
-    readLevel();
-
-    return () => {
-      disposed = true;
-      if (animationRef.current !== null) window.cancelAnimationFrame(animationRef.current);
-      source.disconnect();
-      analyser.disconnect();
-      void context.close();
-    };
-  }, [active, stream]);
-
-  return levels;
-}
-
-function idleVoiceLevels() {
-  return [0.2, 0.34, 0.48, 0.66, 0.86, 0.72, 0.54, 0.38, 0.24, 0.4, 0.58, 0.32];
 }
 
 function VoiceStartStage({ voice }: { voice: UseVoiceResult }) {
@@ -992,14 +830,6 @@ function getDiscordConnectionStatus(
     };
   }
   return null;
-}
-
-function parseDiscordGatewayStatus(value: unknown): DiscordGatewayStatus | null {
-  if (!isRecord(value)) return null;
-  return {
-    enabled: value.enabled === true,
-    ready: value.ready === true,
-  };
 }
 
 function getEmailSwitchStatus(events: RuntimeEvent[]): EmailSwitchStatus | null {

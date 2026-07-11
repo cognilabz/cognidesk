@@ -18,9 +18,6 @@ export async function GET() {
     requirePermission(session, "studio:view");
     return Response.json(await fetchConfigurationSurface());
   } catch (error) {
-    if (error instanceof Error && !("status" in error)) {
-      return Response.json({ error: error.message }, { status: 502 });
-    }
     return authErrorResponse(error);
   }
 }
@@ -40,9 +37,6 @@ export async function POST(request: Request) {
     });
     return Response.json(result, { status });
   } catch (error) {
-    if (error instanceof Error && !("status" in error)) {
-      return Response.json({ error: error.message }, { status: 502 });
-    }
     return authErrorResponse(error);
   }
 }

@@ -429,7 +429,7 @@ async function helpCenterHttpRequest(
     retry?: number | ProviderJsonRetryOptions | undefined;
   },
 ): Promise<unknown> {
-  return providerJsonRequestWithControls({
+  return providerJsonRequest({
     baseUrl: requiredHelpCenterBaseUrl(source),
     path: request.path,
     method: request.method ?? "GET",
@@ -446,16 +446,6 @@ async function helpCenterHttpRequest(
     retry: request.retry,
     providerName: `Help center HTTP source '${source.id}'`,
   });
-}
-
-type ProviderJsonRequestWithControls = Parameters<typeof providerJsonRequest>[0] & {
-  signal?: AbortSignal | undefined;
-  timeoutMs?: number | undefined;
-  retry?: number | ProviderJsonRetryOptions | undefined;
-};
-
-function providerJsonRequestWithControls<T = unknown>(input: ProviderJsonRequestWithControls): Promise<T> {
-  return providerJsonRequest<T>(input as Parameters<typeof providerJsonRequest>[0]);
 }
 
 function requiredHelpCenterBaseUrl(source: HttpHelpCenterSource): string {

@@ -1,12 +1,14 @@
 import { createServer, type IncomingMessage } from "node:http";
+import { randomUUID } from "node:crypto";
 import { signStudioRuntimeHeaders } from "@cognidesk/studio-contracts/runtime-auth";
 import next from "next";
 import { WebSocket, WebSocketServer } from "ws";
 import { ensureArtifactBucket } from "@/server/artifacts";
-import { ensureBootstrapAdmin, getStudioSession } from "@/server/auth";
+import { createStudioRuntimeGrant, ensureBootstrapAdmin, getStudioSession } from "@/server/auth";
 import { ensureDefaultTarget } from "@/server/target";
 import { requirePermission } from "@/server/rbac";
-import { studioEnv } from "@/server/config";
+import { studioEnv, studioTrustedOrigins } from "@/server/config";
+import { drainStudioOutbox } from "@/server/outbox";
 
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOST ?? "127.0.0.1";
@@ -14,7 +16,7 @@ const dev = process.env.NODE_ENV !== "production";
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 let handleUpgrade: ReturnType<typeof app.getUpgradeHandler>;
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: false });
 
 await ensureBootstrapAdmin();
 await ensureDefaultTarget(null);
@@ -23,6 +25,7 @@ ensureArtifactBucket().catch((error) => {
 });
 
 await app.prepare();
+setInterval(() => void drainStudioOutbox().catch((error) => console.error("Studio outbox drain failed", error)), 5_000).unref();
 handleUpgrade = app.getUpgradeHandler();
 
 const server = createServer((request, response) => {
@@ -37,6 +40,11 @@ server.on("upgrade", (request, socket, head) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? `${hostname}:${port}`}`);
   if (url.pathname !== "/api/studio/operator/ws") {
     handleUpgrade(request, socket, head);
+    return;
+  }
+  if (!isTrustedSocketOrigin(request.headers.origin)) {
+    socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    socket.destroy();
     return;
   }
 
@@ -69,6 +77,7 @@ function handleStudioSocket(client: WebSocket, claims: StudioSocketClaims) {
   }
 
   const queuedClientMessages: string[] = [];
+  let queuedBytes = 0;
   const upstream = new WebSocket(env.operatorRuntimeWsUrl, {
     headers: signStudioRuntimeHeaders(claims, env.operatorRuntimeSecret),
   });
@@ -86,12 +95,20 @@ function handleStudioSocket(client: WebSocket, claims: StudioSocketClaims) {
       surface: "conversation",
     }));
     for (const message of queuedClientMessages.splice(0)) upstream.send(message);
+    queuedBytes = 0;
   });
 
   client.on("message", (data) => {
     const message = data.toString();
     if (upstream.readyState === WebSocket.OPEN) upstream.send(message);
-    else queuedClientMessages.push(message);
+    else {
+      queuedBytes += Buffer.byteLength(message);
+      if (queuedClientMessages.length >= 64 || queuedBytes > 512 * 1024) {
+        client.close(1009, "Operator message queue limit exceeded");
+        return;
+      }
+      queuedClientMessages.push(message);
+    }
   });
 
   upstream.on("message", (data) => {
@@ -126,7 +143,7 @@ interface StudioSocketClaims {
   userId: string;
   role: string;
   permissions: string[];
-  sessionToken: string;
+  apiGrant: string;
 }
 
 async function authenticateUpgrade(request: IncomingMessage): Promise<StudioSocketClaims> {
@@ -138,8 +155,21 @@ async function authenticateUpgrade(request: IncomingMessage): Promise<StudioSock
     userId: session!.user.id,
     role,
     permissions: [],
-    sessionToken: session!.session.token,
+    apiGrant: createStudioRuntimeGrant({
+      userId: session!.user.id,
+      role: role as "viewer" | "dashboard_editor" | "operator" | "admin",
+      permissions: ["studio:view", "dashboards:edit", "operator:use"],
+      targetId: "current",
+      sessionId: randomSocketSessionId(),
+    }),
   };
+}
+
+function randomSocketSessionId() { return randomUUID(); }
+
+function isTrustedSocketOrigin(origin: string | undefined) {
+  if (!origin) return process.env.NODE_ENV !== "production";
+  try { return studioTrustedOrigins(studioEnv().appUrl).includes(new URL(origin).origin); } catch { return false; }
 }
 
 function toHeaders(request: IncomingMessage) {

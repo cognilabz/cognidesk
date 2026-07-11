@@ -5,7 +5,9 @@ export interface StudioClaims {
   userId: string;
   role: string;
   permissions?: string[];
-  sessionToken?: string;
+  apiGrant?: string;
+  sessionId?: string;
+  targetId?: string;
 }
 
 export interface OperatorSession {
@@ -18,4 +20,5 @@ export interface OperatorSession {
   currentTurnId?: string;
   socket: WebSocket;
   reasoningEffort?: StudioOperatorReasoningEffort;
+  revokeApiBroker?: () => void;
 }

@@ -211,6 +211,23 @@ async function initialize() {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS validation_session_idx ON validation_runs(session_id);
+
+    CREATE TABLE IF NOT EXISTS studio_outbox (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('artifact.put', 'artifact.delete')),
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS studio_outbox_pending_idx ON studio_outbox(status, created_at);
+    CREATE TABLE IF NOT EXISTS studio_bootstrap_lock (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      status TEXT NOT NULL CHECK (status IN ('creating', 'completed')),
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   await ensureColumn("user", "banned", "INTEGER NOT NULL DEFAULT 0");

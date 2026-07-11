@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  ProviderHttpError,
   providerJsonRequest,
   providerRequestUrl,
 } from "../src/http.js";
@@ -27,6 +28,29 @@ describe("providerJsonRequest", () => {
       retry: { attempts: 2 },
     })).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("exposes typed provider errors with stable metadata", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ secret: "provider-body" }), {
+      status: 429,
+      headers: { "x-request-id": "req_123" },
+    }));
+
+    const error = await providerJsonRequest({
+      baseUrl: "https://provider.example",
+      path: "/tickets",
+      fetch: fetchMock,
+      providerName: "Example",
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ProviderHttpError);
+    expect(error).toMatchObject({
+      code: "provider-rate-limited",
+      status: 429,
+      statusCode: 429,
+      retryable: true,
+      details: { requestId: "req_123" },
+    });
   });
 
   it("retries object-form retry options when attempts are omitted", async () => {

@@ -186,7 +186,7 @@ async function helpScoutRequest<T = JsonObject>(
     headers?: Record<string, string | undefined> | undefined;
   },
 ): Promise<T> {
-  return providerJsonRequestWithControls<T>({
+  return providerJsonRequest<T>({
     baseUrl: options.baseUrl ?? helpScoutDefaultBaseUrl,
     path: request.path,
     method: request.method ?? "GET",
@@ -201,16 +201,6 @@ async function helpScoutRequest<T = JsonObject>(
     retry: options.retry,
     providerName: "Help Scout",
   });
-}
-
-type ProviderJsonRequestWithControls = Parameters<typeof providerJsonRequest>[0] & {
-  signal?: AbortSignal | undefined;
-  timeoutMs?: number | undefined;
-  retry?: number | ProviderJsonRetryOptions | undefined;
-};
-
-function providerJsonRequestWithControls<T = unknown>(input: ProviderJsonRequestWithControls): Promise<T> {
-  return providerJsonRequest<T>(input as Parameters<typeof providerJsonRequest>[0]);
 }
 
 function helpScoutAccessToken(options: HelpScoutTicketingClientOptions): string {

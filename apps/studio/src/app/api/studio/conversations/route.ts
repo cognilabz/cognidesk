@@ -10,8 +10,8 @@ export async function GET(request: Request) {
     const session = await getStudioSession(await headers());
     requirePermission(session, "studio:view");
     const url = new URL(request.url);
-    const limit = numberParam(url.searchParams.get("limit"));
-    const offset = numberParam(url.searchParams.get("offset"));
+    const limit = integerParam(url.searchParams.get("limit"), 1, 1000);
+    const offset = integerParam(url.searchParams.get("offset"), 0, 1000);
     const conversations = await fetchTargetConversations({
       ...(limit !== undefined ? { limit } : {}),
       ...(offset !== undefined ? { offset } : {}),
@@ -24,8 +24,9 @@ export async function GET(request: Request) {
   }
 }
 
-function numberParam(value: string | null) {
+function integerParam(value: string | null, min: number, max: number) {
   if (value === null) return undefined;
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) throw new Error(`Query parameter must be an integer between ${min} and ${max}`);
+  return parsed;
 }

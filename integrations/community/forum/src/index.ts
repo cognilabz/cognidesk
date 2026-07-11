@@ -294,7 +294,7 @@ async function forumRequest<T = ForumCommunityProviderResponse>(
     body?: unknown;
   },
 ): Promise<T> {
-  return providerJsonRequestWithControls<T>({
+  return providerJsonRequest<T>({
     baseUrl: requiredForumBaseUrl(options),
     path: request.path,
     method: request.method ?? "GET",
@@ -310,16 +310,6 @@ async function forumRequest<T = ForumCommunityProviderResponse>(
     retry: options.retry,
     providerName: "Forum",
   });
-}
-
-type ProviderJsonRequestWithControls = Parameters<typeof providerJsonRequest>[0] & {
-  signal?: AbortSignal | undefined;
-  timeoutMs?: number | undefined;
-  retry?: number | ProviderJsonRetryOptions | undefined;
-};
-
-function providerJsonRequestWithControls<T = unknown>(input: ProviderJsonRequestWithControls): Promise<T> {
-  return providerJsonRequest<T>(input as Parameters<typeof providerJsonRequest>[0]);
 }
 
 function requiredForumBaseUrl(options: ForumCommunityClientOptions): string {

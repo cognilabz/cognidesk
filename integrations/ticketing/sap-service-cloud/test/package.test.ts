@@ -79,8 +79,8 @@ describe("@cognidesk/integration-ticketing-sap-service-cloud", () => {
     const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
     expect(packageJson.dependencies).toMatchObject({
       "@sap-cloud-sdk/http-client": "^4.7.0",
-      "@cognidesk/core": "workspace:*",
-      "@cognidesk/integration-kit": "workspace:*",
+      "@cognidesk/core": expect.stringMatching(/^(?:workspace:\*|\d+\.\d+\.\d+)$/),
+      "@cognidesk/integration-kit": expect.stringMatching(/^(?:workspace:\*|\d+\.\d+\.\d+)$/),
     });
     expect(sapServiceCloudTicketingProviderManifest.metadata?.checkedProviderSdk).toMatchObject({
       verdict: "sdk-backed-generic-odata-http-client",

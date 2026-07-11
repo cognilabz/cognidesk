@@ -7,6 +7,7 @@ import {
   deleteOperatorSession,
   getOperatorSessionDetail,
   renameOperatorSession,
+  bindOperatorRuntime,
 } from "@/server/operator-sessions";
 
 export const runtime = "nodejs";
@@ -14,11 +15,27 @@ export const runtime = "nodejs";
 const AppendMessageSchema = z.object({
   role: z.enum(["user", "assistant", "system", "tool"]),
   content: z.unknown(),
+}).strict().superRefine((value, context) => {
+  if (JSON.stringify(value.content).length > 256_000) context.addIssue({ code: "custom", message: "Message content exceeds 256KB" });
 });
 
 const RenameSessionSchema = z.object({
   title: z.string().trim().min(1).max(120),
-});
+}).strict();
+const RuntimeBindingSchema = z.object({ runtimeSessionId: z.string().min(1).max(200), status: z.enum(["active", "completed", "failed"]) }).strict();
+
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await getStudioSession(await headers());
+    requirePermission(session, "operator:use");
+    if (!session?.grantPermissions) throw new (await import("@/server/rbac")).StudioAuthError("Runtime capability required", 403);
+    const { id } = await context.params;
+    const body = RuntimeBindingSchema.parse(await request.json());
+    const updated = await bindOperatorRuntime({ sessionId: id, userId: session.user.id, ...body });
+    if (!updated) return Response.json({ error: "Operator session not found" }, { status: 404 });
+    return Response.json({ ok: true });
+  } catch (error) { return authErrorResponse(error); }
+}
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {

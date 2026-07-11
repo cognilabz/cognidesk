@@ -1,5 +1,6 @@
 import {
   defineIntegrationCategoryProfile as defineCoreIntegrationCategoryProfile,
+  deriveProviderCapabilityCoverage as deriveCoreProviderCapabilityCoverage,
   type ActionAudience,
   type CategoryDataSourceDeclaration,
   type CategoryEventDeclaration,
@@ -10,6 +11,8 @@ import {
   type IntegrationCategoryProfileInput,
   type ProviderCategory,
   type ProviderObjectDescriptor,
+  type ProviderManifestInput,
+  type ProviderCapabilityCoverageReport,
 } from "@cognidesk/core";
 
 export type CategoryCoverageLevel = "not-conformant" | "partial" | "standard" | "full";
@@ -33,6 +36,7 @@ export interface IntegrationCategoryProfile extends CoreIntegrationCategoryProfi
   notes: string[];
 }
 
+/** @deprecated Use the core `ProviderCapabilityCoverageReport` returned by the object-form overload. */
 export interface ProviderCapabilityCoverage {
   profileId: string;
   category: ProviderCategory;
@@ -138,11 +142,31 @@ export function categoryOperationAliasMap<const Profile extends { operations: re
   ) as CategoryOperationAliasMap<OperationAliasOf<Profile["operations"][number]>>;
 }
 
+/**
+ * Derive provider coverage using the canonical core contract.
+ * @deprecated The two-argument alias-only form remains for source compatibility.
+ */
+export function deriveProviderCapabilityCoverage(input: {
+  profile: IntegrationCategoryProfileInput;
+  manifest: ProviderManifestInput;
+}): ProviderCapabilityCoverageReport;
 export function deriveProviderCapabilityCoverage(
   profile: IntegrationCategoryProfile,
   supportedOperationAliases: readonly string[],
-): ProviderCapabilityCoverage {
-  const supported = new Set(supportedOperationAliases);
+): ProviderCapabilityCoverage;
+export function deriveProviderCapabilityCoverage(
+  inputOrProfile: IntegrationCategoryProfile | {
+    profile: IntegrationCategoryProfileInput;
+    manifest: ProviderManifestInput;
+  },
+  supportedOperationAliases?: readonly string[],
+): ProviderCapabilityCoverage | ProviderCapabilityCoverageReport {
+  if (supportedOperationAliases === undefined && "profile" in inputOrProfile) {
+    return deriveCoreProviderCapabilityCoverage(inputOrProfile);
+  }
+  const profile = inputOrProfile as IntegrationCategoryProfile;
+  const aliases = supportedOperationAliases ?? [];
+  const supported = new Set(aliases);
   const required = categoryOperationAliases(profile, "required");
   const recommended = categoryOperationAliases(profile, "recommended");
   const optional = categoryOperationAliases(profile, "optional");

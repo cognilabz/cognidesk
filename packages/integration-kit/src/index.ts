@@ -112,6 +112,7 @@ export type {
 export {
   providerJsonRequest,
   providerRequestUrl,
+  ProviderHttpError,
 } from "./http.js";
 export type {
   ProviderHttpMethod,

@@ -13,11 +13,11 @@ const SaveDashboardSchema = z.object({
   title: z.string().min(1),
   slug: z.string().optional(),
   description: z.string().optional(),
-  code: z.string().min(1),
-  datasets: z.array(StudioDashboardDatasetSchema).optional(),
+  code: z.string().min(1).max(1_000_000),
+  datasets: z.array(StudioDashboardDatasetSchema).max(100).optional(),
   spec: StudioDashboardSpecSchema.optional(),
   fallback: z.unknown().optional(),
-});
+}).strict();
 
 export async function GET() {
   try {
