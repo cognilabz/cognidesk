@@ -20,6 +20,7 @@ This package is part of the Cognidesk SDK. It is designed to be composed with th
 ## Public exports
 
 - `@cognidesk/integration-catalog`
+- `@cognidesk/integration-catalog/lightweight`
 
 ## Links
 
